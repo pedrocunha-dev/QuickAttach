@@ -8,6 +8,8 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
 
+from navegador import launch_browser
+
 BASE_DIR = Path.home() / 'QuickAttach'
 DATA_LOTE = '20042026'
 DATA_PASTA = '20260420'    # AAAAMMDD
@@ -571,7 +573,7 @@ def main():
     print(f'  {len(pairs)} pares a processar.')
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=False, slow_mo=400)
+        browser = launch_browser(p, headless=False, slow_mo=400)
         ctx = browser.new_context(viewport={'width': 1600, 'height': 900})
         page = ctx.new_page()
 

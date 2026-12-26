@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Interface gráfica QuickAttach — anexo de comprovantes no SIENGE."""
 
+import importlib
+import json
 import os
 import queue
 import re
@@ -10,11 +12,14 @@ import threading
 import tkinter as tk
 from datetime import date
 from pathlib import Path
-from tkinter import filedialog, messagebox, scrolledtext, ttk
+from tkinter import filedialog, messagebox, scrolledtext, simpledialog, ttk
 
-SCRIPTS_DIR = Path(__file__).parent          # onde estão os .py
+APP_VERSION = '1.1.0'
+FROZEN      = getattr(sys, 'frozen', False)  # True quando empacotado (QuickAttach.exe)
+SCRIPTS_DIR = Path(getattr(sys, '_MEIPASS', Path(__file__).parent))  # onde estão os .py
 BASE_DIR    = Path.home() / 'QuickAttach'   # pasta de dados do usuário
 PYTHON = sys.executable
+SCRIPTS = ('split_comprovantes', 'sienge_relatorio', 'extrair_lancamentos', 'sienge_anexar')
 
 _log_q: queue.Queue = queue.Queue()
 _pix_path: str = ''
@@ -40,6 +45,83 @@ status_var: tk.StringVar = None
 def ensure_dirs() -> None:
     for sub in ('', 'COMPROVANTES', 'COMPROVANTES_SEPARADOS', 'RELATORIO_CONTAS_PAGAS'):
         (BASE_DIR / sub).mkdir(parents=True, exist_ok=True)
+
+
+def _credentials_path():
+    for d in (SCRIPTS_DIR, BASE_DIR):
+        p = d / 'sienge_credentials.json'
+        if p.exists():
+            return p
+    return None
+
+
+def edit_credentials(required: bool = False) -> None:
+    """Pede login/senha do SIENGE e grava em BASE_DIR/sienge_credentials.json."""
+    current = {}
+    path = _credentials_path()
+    if path:
+        try:
+            current = json.loads(path.read_text(encoding='utf-8'))
+        except Exception:
+            pass
+    login = simpledialog.askstring('Credenciais SIENGE', 'Usuário do SIENGE:',
+                                   initialvalue=current.get('login', ''), parent=root)
+    if not login:
+        if required:
+            messagebox.showwarning('Credenciais SIENGE',
+                                   'Sem credenciais as etapas 2 e 3 não funcionam.\n'
+                                   'Use o botão "Credenciais…" para cadastrar.')
+        return
+    senha = simpledialog.askstring('Credenciais SIENGE', 'Senha do SIENGE:', show='*', parent=root)
+    if not senha:
+        return
+    target = path or (BASE_DIR / 'sienge_credentials.json')
+    target.write_text(json.dumps({'login': login.strip(), 'senha': senha}, ensure_ascii=False),
+                      encoding='utf-8')
+    _append_log(f'Credenciais salvas em {target}')
+
+
+def _ensure_credentials() -> None:
+    if not _credentials_path():
+        edit_credentials(required=True)
+
+
+def _script_cmd(name: str, *args: str) -> list:
+    """Comando para executar uma etapa do pipeline como subprocesso."""
+    if FROZEN:
+        return [sys.executable, '--run', name, *args]
+    return [PYTHON, str(SCRIPTS_DIR / f'{name}.py'), *args]
+
+
+def _run_script(name: str, args: list) -> None:
+    """Modo '--run': executa main() de uma etapa dentro do QuickAttach.exe."""
+    if name not in SCRIPTS:
+        raise SystemExit(f'Etapa desconhecida: {name}')
+    if sys.stdout is None:
+        sys.stdout = sys.stderr = open(os.devnull, 'w')
+    else:
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace', line_buffering=True)
+        sys.stderr = sys.stdout
+    sys.argv = [name, *args]
+    importlib.import_module(name).main()
+
+
+def _selftest() -> None:
+    """Modo '--selftest': confere dependências e abertura do navegador."""
+    if sys.stdout is not None:
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace', line_buffering=True)
+    for name in SCRIPTS:
+        importlib.import_module(name)
+        print(f'OK import {name}')
+    from playwright.sync_api import sync_playwright
+    from navegador import launch_browser
+    with sync_playwright() as p:
+        browser = launch_browser(p, headless=True)
+        page = browser.new_page()
+        page.set_content('<p>ok</p>')
+        print(f'OK navegador: {page.inner_text("p")}')
+        browser.close()
+    print('SELFTEST OK')
 
 
 # ---------------------------------------------------------------------------
@@ -120,8 +202,7 @@ def _run_chain(steps: list[list], label: str, on_complete=None) -> None:
     def _worker() -> None:
         final_rc = 0
         for i, cmd in enumerate(steps):
-            display = ' '.join(os.path.basename(c) if (os.sep in c and c.endswith('.py')) else c
-                               for c in cmd)
+            display = ' '.join(os.path.basename(c) if os.sep in c else c for c in cmd)
             _log_q.put(f'\n>>> {display}\n')
             env = os.environ.copy()
             env['PYTHONUTF8'] = '1'
@@ -186,8 +267,7 @@ def subir_comprovantes() -> None:
         messagebox.showerror('Sem arquivo', 'Selecione pelo menos um PDF (PIX ou BOL).')
         return
 
-    cmd = [PYTHON, str(SCRIPTS_DIR / 'split_comprovantes.py'),
-           '--data-lote', data_lote, '--data-pasta', data_pasta]
+    cmd = _script_cmd('split_comprovantes', '--data-lote', data_lote, '--data-pasta', data_pasta)
     if _pix_path:
         cmd += ['--pix', _pix_path]
     if _bol_path:
@@ -206,18 +286,18 @@ def emitir_relatorio() -> None:
         return
     empresa = empresa_entry.get().strip() or '12'
 
-    cmd_rel = [
-        PYTHON, str(SCRIPTS_DIR / 'sienge_relatorio.py'),
+    cmd_rel = _script_cmd(
+        'sienge_relatorio',
         '--data-inicio', date_str,
         '--data-fim', date_str,
         '--empresa', empresa,
         '--data-pasta', data_pasta,
-    ]
-    cmd_ext = [
-        PYTHON, str(SCRIPTS_DIR / 'extrair_lancamentos.py'),
+    )
+    cmd_ext = _script_cmd(
+        'extrair_lancamentos',
         '--data-lote', data_lote,
         '--data-pasta', data_pasta,
-    ]
+    )
 
     _append_log(f'=== Emitir Relatório + Matching — {date_str} ===')
     _run_chain([cmd_rel, cmd_ext], 'Emitir Relatório',
@@ -231,11 +311,11 @@ def anexar_comprovantes() -> None:
         messagebox.showerror('Data inválida', 'Use o formato DD/MM/AAAA  (ex: 20/04/2026).')
         return
 
-    cmd = [
-        PYTHON, str(SCRIPTS_DIR / 'sienge_anexar.py'),
+    cmd = _script_cmd(
+        'sienge_anexar',
         '--data-lote', data_lote,
         '--data-pasta', data_pasta,
-    ]
+    )
 
     _append_log(f'=== Anexar Comprovantes — {date_str} ===')
     _run_chain([cmd], 'Anexar Comprovantes',
@@ -256,6 +336,12 @@ def build_ui() -> tk.Tk:
     root.geometry('880x700')
     root.resizable(True, True)
     root.configure(bg='#ecf0f1')
+    ico = SCRIPTS_DIR / 'quickattach.ico'
+    if sys.platform == 'win32' and ico.exists():
+        try:
+            root.iconbitmap(str(ico))
+        except tk.TclError:
+            pass
 
     style = ttk.Style()
     style.theme_use('clam')
@@ -275,6 +361,7 @@ def build_ui() -> tk.Tk:
               foreground='#2c3e50').pack(side='left')
     ttk.Label(hdr, text='— Anexação automática de comprovantes no SIENGE',
               font=('Helvetica', 11), foreground='#7f8c8d').pack(side='left', padx=8)
+    ttk.Button(hdr, text='Credenciais…', command=edit_credentials).pack(side='right')
     ttk.Separator(root, orient='horizontal').pack(fill='x', padx=12)
 
     # ── Configuração do lote ─────────────────────────────────────────────────
@@ -375,15 +462,22 @@ def build_ui() -> tk.Tk:
     log_text.pack(fill='both', expand=True)
 
     ttk.Separator(root).pack(fill='x')
-    ttk.Label(root, text='QuickAttach v1.0', font=('Helvetica', 8),
+    ttk.Label(root, text=f'QuickAttach v{APP_VERSION}', font=('Helvetica', 8),
               foreground='#aaa').pack(side='right', padx=10, pady=3)
 
     _apply_state(0)
     root.after(100, _poll_queue)
+    root.after(300, _ensure_credentials)
     return root
 
 
 if __name__ == '__main__':
+    if len(sys.argv) > 2 and sys.argv[1] == '--run':
+        _run_script(sys.argv[2], sys.argv[3:])
+        sys.exit(0)
+    if len(sys.argv) > 1 and sys.argv[1] == '--selftest':
+        _selftest()
+        sys.exit(0)
     ensure_dirs()
     build_ui()
     root.mainloop()

@@ -14,3 +14,8 @@ RELATORIO_CONTAS_PAGAS/
 
 # Configurações locais do Claude Code
 .claude/
+
+# Build do app Windows
+build/
+dist/
+*.spec
