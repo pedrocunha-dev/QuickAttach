@@ -12,7 +12,6 @@ BASE_DIR = Path.home() / 'QuickAttach'
 DATA_LOTE = '20042026'
 DATA_PASTA = '20260420'    # AAAAMMDD
 
-CREDS_FILE = BASE_DIR / 'sienge_credentials.json'
 JSON_FILE = (BASE_DIR / 'RELATORIO_CONTAS_PAGAS' / f'RELATORIO_CONTAS_{DATA_PASTA}'
              / f'LANCAMENTOS_MATCHED_{DATA_LOTE}.json')
 COMPROVANTES_DIR = BASE_DIR / 'COMPROVANTES_SEPARADOS' / f'COMPROVANTES_SEP_{DATA_PASTA}'
@@ -23,8 +22,20 @@ SIENGE_URL = 'https://escolengenharia.sienge.com.br/sienge/'
 # Helpers
 # ---------------------------------------------------------------------------
 
+def _find_credentials():
+    """Procura sienge_credentials.json na pasta dos scripts e depois em BASE_DIR."""
+    for d in (Path(__file__).parent, BASE_DIR):
+        p = d / 'sienge_credentials.json'
+        if p.exists():
+            return p
+    raise SystemExit(
+        'ERRO: sienge_credentials.json nao encontrado. Crie o arquivo em '
+        f'{Path(__file__).parent} com {{"login": "...", "senha": "..."}}'
+    )
+
+
 def read_credentials():
-    creds = json.loads(CREDS_FILE.read_text())
+    creds = json.loads(_find_credentials().read_text(encoding='utf-8'))
     return creds['login'], creds['senha']
 
 
@@ -176,12 +187,22 @@ def navigate_to_titulos(page):
 
 def _fill_titulo_field(frame, lancamento):
     try:
+        el = frame.query_selector('input[name="codigoTitulo"]')
+        if el and el.is_visible():
+            el.fill(lancamento)
+            print('  Campo Título preenchido via input[name="codigoTitulo"]')
+            return True
+    except Exception:
+        pass
+
+    try:
         label = frame.query_selector('label:has-text("Título")')
         if label:
             input_id = label.get_attribute('for')
             if input_id:
-                frame.fill(f'#{input_id}', lancamento)
-                print(f'  Campo Título preenchido via label->#{input_id}')
+                # React gera ids como ":r1f:" — '#:r1f:' é CSS inválido, usar [id="..."]
+                frame.fill(f'[id="{input_id}"]', lancamento)
+                print(f'  Campo Título preenchido via label->[id="{input_id}"]')
                 return True
     except Exception:
         pass

@@ -13,8 +13,20 @@ EMPRESA_CD = '12'
 DATA_PASTA = '20260420'    # AAAAMMDD
 
 
+def _find_credentials():
+    """Procura sienge_credentials.json na pasta dos scripts e depois em BASE_DIR."""
+    for d in (Path(__file__).parent, BASE_DIR):
+        p = d / 'sienge_credentials.json'
+        if p.exists():
+            return p
+    raise SystemExit(
+        'ERRO: sienge_credentials.json nao encontrado. Crie o arquivo em '
+        f'{Path(__file__).parent} com {{"login": "...", "senha": "..."}}'
+    )
+
+
 def read_credentials():
-    creds = json.loads((BASE_DIR / 'sienge_credentials.json').read_text())
+    creds = json.loads(_find_credentials().read_text(encoding='utf-8'))
     return creds['login'], creds['senha']
 
 
@@ -401,6 +413,16 @@ def main():
         try:
             click_visualizar_and_save(ctx, frame, page)
         except PWTimeout:
+            try:
+                sem_registros = 'Não há registros' in frame.inner_text('body')
+            except Exception:
+                sem_registros = False
+            if sem_registros:
+                browser.close()
+                raise SystemExit(
+                    f'ERRO: o SIENGE nao encontrou pagamentos em {DATA_INICIO}. '
+                    'Verifique a data do lote.'
+                )
             print('  Nova aba não abriu — salvando página atual...')
             date_str = DATA_INICIO.replace('/', '')
             relatorio_dir = BASE_DIR / 'RELATORIO_CONTAS_PAGAS' / f'RELATORIO_CONTAS_{DATA_PASTA}'

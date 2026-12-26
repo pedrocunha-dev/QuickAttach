@@ -181,7 +181,7 @@ For each pair in `LANCAMENTOS_MATCHED_{DATA_LOTE}.json`:
 
 | Elemento | Seletor | Contexto |
 |---|---|---|
-| Campo Título | `label:has-text("Título")` → `for` → `#{id}` | SPA (`page`) |
+| Campo Título | `input[name="codigoTitulo"]` (fallback: `label` → `for` → `[id="..."]` — React ids like `:r1f:` are invalid as `#id`) | SPA (`page`) |
 | Botão CONSULTAR | `#button-consultar-titulos-a-pagar` | SPA (`page`) |
 | Botão Editar | `button[aria-label="Editar"]` | SPA (`page`) |
 | Aba Anexos | `a:has-text("Anexos")` | iFramePage |
