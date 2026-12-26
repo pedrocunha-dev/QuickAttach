@@ -41,6 +41,15 @@ python3 -m playwright install chromium
 { "login": "your_username", "senha": "your_password" }
 ```
 
+## Windows app (installer)
+
+`.github/workflows/build-windows.yml` builds `QuickAttach.exe` (PyInstaller, onedir, `--windowed`) and wraps it with Inno Setup (`installer/QuickAttach.iss`) into `QuickAttach-Setup.exe` on every push to `master` (download from the run's artifacts). Pushing a tag `v*` also publishes a GitHub Release with the installer. The installer needs no admin rights (installs to `%LOCALAPPDATA%\Programs\QuickAttach`), no Python, and no Playwright Chromium.
+
+- In the frozen app, `app.py` runs each stage as `QuickAttach.exe --run <module> ...` (see `_script_cmd` / `_run_script`); `QuickAttach.exe --selftest` checks imports and the browser.
+- `navegador.launch_browser()` tries Playwright Chromium, then falls back to Edge (`channel="msedge"`) or Chrome.
+- If no `sienge_credentials.json` exists, the app asks for login/senha on start and saves it to `~/QuickAttach/`; the "Credenciais…" button edits it.
+- Bump `APP_VERSION` in `app.py` and `AppVersion` in the `.iss` together.
+
 ## Running
 
 ```bash
