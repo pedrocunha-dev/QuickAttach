@@ -50,6 +50,32 @@ python3 -m playwright install chromium
 - If no `sienge_credentials.json` exists, the app asks for login/senha on start and saves it to `~/QuickAttach/`; the "Credenciais…" button edits it.
 - Bump `APP_VERSION` in `app.py` and `AppVersion` in the `.iss` together.
 
+### Publishing a new version (routine)
+
+Publishing creates a **public** GitHub Release — only do it when the user asks.
+
+1. Bump the version (semver) in both places: `APP_VERSION` in `app.py` and `#define AppVersion` in `installer/QuickAttach.iss`.
+2. Update CLAUDE.md if behavior changed; commit and push to `master` (as always).
+3. Tag the pushed commit and push the tag:
+   ```bash
+   git tag -a vX.Y.Z -m "QuickAttach vX.Y.Z"
+   git push origin vX.Y.Z
+   ```
+4. Wait for the tag's workflow run and confirm it succeeded (the smoke test must pass):
+   ```bash
+   id=$(gh run list --workflow build-windows.yml --branch vX.Y.Z --limit 1 --json databaseId -q '.[0].databaseId')
+   gh run watch $id --exit-status
+   gh release view vX.Y.Z --json url,assets
+   ```
+   Optionally replace the generic notes with a changelog in Portuguese: `gh release edit vX.Y.Z --notes "..."`.
+5. Give the user the links to send to the client:
+   - Release page: `https://github.com/pedrocunha-dev/QuickAttach/releases/tag/vX.Y.Z`
+   - Direct download of this version: `https://github.com/pedrocunha-dev/QuickAttach/releases/download/vX.Y.Z/QuickAttach-Setup.exe`
+   - Permanent link, always the newest release: `https://github.com/pedrocunha-dev/QuickAttach/releases/latest/download/QuickAttach-Setup.exe`
+6. Remind the user: the installer is not code-signed, so Windows SmartScreen may warn ("More info" -> "Run anyway"). Installing over an older version keeps the client's data and credentials in `%USERPROFILE%\QuickAttach`.
+
+Published: v1.1.0 (2026-12-26, SIENGE "Título" field fix + Windows app), v1.2.0 (2026-12-26, title combinations, federal retentions, review dialog, modality selection).
+
 ## Running
 
 ```bash
@@ -163,7 +189,7 @@ Primary match key: `liquido` value. Disambiguation when multiple SIENGE entries 
 
 **Combinations** (`match_combinations`): after the exact pass, each unmatched comprovante is tested against sums of 2+ unmatched lançamentos (DFS over cents, `MAX_SOLUCOES` / `MAX_PASSOS_BUSCA` caps). Candidates must share a significant name token with the comprovante (`STOPWORDS` removed) — except federal retentions (`FAVORECIDOS_FEDERAIS`: Ministério da Fazenda / Previdência, Receita Federal), where any credor is allowed. Auto-associated only when there is exactly one combination, all títulos share the same `cd_cred`, it is not federal and no título is disputed by another comprovante. Everything else goes to `sugestoes` in the JSON and is confirmed by the user in the app's review dialog (`revisar_sugestoes` in app.py), which moves the chosen ones into `pairs`. A comprovante covering several títulos is attached to **all** of them (client decision). With random values and no credor filter, coincidental exact sums are common — keep federal cases confirmation-only.
 
-The exact-value pass does **not** check the credor name: a 1:1 value collision between different credores is matched anyway (and can consume a título that belonged to a combination).
+The exact-value pass does **not** check the credor name: a 1:1 value collision between different credores is matched anyway (and can consume a título that belonged to a combination). See "Melhorias pendentes" below.
 
 **Modalidade** (`--modalidade TODAS|PIX|BOL`): `split_comprovantes.py` records each file's type in `COMPROVANTES_SEP_{AAAAMMDD}/MODALIDADES.json` (merged across runs; content sniffing is the fallback for older batches). Matching always runs on *all* comprovantes of the batch, so títulos paid by another modality are not offered again; only the output (`pairs`, `sugestoes`, `unmatched_comprovantes`) is filtered.
 
@@ -182,6 +208,20 @@ JSON output:
 `lancamento` stores only the numeric part before `/`.
 
 ---
+
+## Melhorias pendentes
+
+### Conferir o credor também no cruzamento por valor exato (recomendado em 2026-12-26, não implementado)
+
+The user may implement this depending on how v1.2.0 performs with real batches — ask before doing it.
+
+**Problem:** `match()` in `extrair_lancamentos.py` pairs by `liquido` only. With one comprovante and one SIENGE entry of the same value (and in the positional `_XDE Y` branch), the pair is made even when the names have nothing in common. Found in the synthetic test: `COMPROVANTE-...-300,00-JOAO_PINTOR.pdf` was matched to título 3 (CONCRECON, R$ 300,00), which also broke the CONCRECON combination A+B+C = R$ 1.500,00 from the client's e-mail. Round values (300,00, 500,00…) repeat across credores, and the client's priority is never attaching to the wrong título.
+
+**Proposal:**
+- In `match()`, filter `candidates` with `_is_federal(nome_base) or _credor_compativel(nome_base, l['credor'])` before the exact/positional/name-tiebreak branches.
+- Do **not** silently drop value matches that fail the name check: bank receipts use *Nome Fantasia* (BOL) or the PIX recipient name, while SIENGE uses the *razão social*, so legitimate pairs can share no token (e.g. "LOJA X" vs "EMPRESA X SA"). Send them to `sugestoes` with motivo "valor igual, credor com nome diferente", so they're confirmed in the review dialog. Only then let the combination pass consider the remaining títulos.
+- Tests: the JOAO_PINTOR R$ 300,00 vs CONCRECON case must end up as a suggestion (not a pair) and the A+B+C combination must be auto-associated; a Nome Fantasia vs razão social pair must become a suggestion; ordinary matches with a common token must stay automatic.
+- Check with a real batch how many extra suggestions this creates — if too many, extend `STOPWORDS`/token rules rather than loosening the check.
 
 ## Etapas 4–5: Navegação e upload de comprovantes
 
