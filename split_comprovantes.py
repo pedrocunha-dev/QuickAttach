@@ -1,5 +1,6 @@
 import argparse
 import fitz
+import json
 import re
 import os
 import unicodedata
@@ -131,14 +132,19 @@ def main():
     output = os.path.join(base, 'COMPROVANTES_SEPARADOS', f'COMPROVANTES_SEP_{DATA_PASTA}')
 
     arquivos = {}
-    if args.pix:
-        arquivos['PIX'] = args.pix
-    else:
-        arquivos['PIX'] = os.path.join(lote_dir, f'COMPROVANTE {DATA_LOTE} PIX.pdf')
-    if args.bol:
-        arquivos['BOL'] = args.bol
-    else:
-        arquivos['BOL'] = os.path.join(lote_dir, f'COMPROVANTE {DATA_LOTE} BOL.pdf')
+    if args.pix or not args.bol:
+        arquivos['PIX'] = args.pix or os.path.join(lote_dir, f'COMPROVANTE {DATA_LOTE} PIX.pdf')
+    if args.bol or not args.pix:
+        arquivos['BOL'] = args.bol or os.path.join(lote_dir, f'COMPROVANTE {DATA_LOTE} BOL.pdf')
+
+    # Modalidade de cada arquivo separado (lido por extrair_lancamentos.py).
+    # Acumula entre execuções para permitir subir PIX e BOL em momentos diferentes.
+    manifest_path = os.path.join(output, 'MODALIDADES.json')
+    try:
+        with open(manifest_path, encoding='utf-8') as f:
+            modalidades = json.load(f)
+    except (OSError, ValueError):
+        modalidades = {}
 
     total = 0
     for tipo, path in arquivos.items():
@@ -147,7 +153,13 @@ def main():
             continue
         print(f"\n=== {tipo} ({os.path.basename(path)}) ===")
         results = split_pdf(path, output, tipo)
+        for _, filename in results:
+            modalidades[filename] = tipo
         total += len(results)
+
+    if total:
+        with open(manifest_path, 'w', encoding='utf-8') as f:
+            json.dump(modalidades, f, ensure_ascii=False, indent=2)
 
     print(f"\nConcluído: {total} comprovantes salvos em {output}")
     print(f"Fonte: {lote_dir}")

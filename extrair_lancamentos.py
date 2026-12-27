@@ -16,6 +16,20 @@ RELATORIO_PDF = (BASE_DIR / 'RELATORIO_CONTAS_PAGAS' / f'RELATORIO_CONTAS_{DATA_
                  / f'RELATORIO_CONTAS_PAGAS_{DATA_LOTE}.pdf')
 OUTPUT_JSON = (BASE_DIR / 'RELATORIO_CONTAS_PAGAS' / f'RELATORIO_CONTAS_{DATA_PASTA}'
                / f'LANCAMENTOS_MATCHED_{DATA_LOTE}.json')
+MODALIDADES_FILE = 'MODALIDADES.json'   # gravado por split_comprovantes.py
+
+# Favorecidos de retenções federais: o credor do título pode ser outro
+FAVORECIDOS_FEDERAIS = ('MINISTERIO_DA_FAZENDA', 'MINISTERIO_DA_PREVIDENCIA', 'RECEITA_FEDERAL')
+
+# Palavras ignoradas ao comparar nome do comprovante com o credor
+STOPWORDS = {
+    'LTDA', 'ME', 'EPP', 'EIRELI', 'SA', 'S/A', 'MEI', 'CIA', 'DE', 'DA', 'DO', 'DAS', 'DOS',
+    'E', 'EM', 'COMERCIO', 'SERVICOS', 'INDUSTRIA', 'INDUSTRIAL', 'CONSTRUCAO', 'CONSTRUCOES',
+    'MATERIAIS', 'MATERIAL', 'EMPRESA', 'EQUIPAMENTOS',
+}
+
+MAX_SOLUCOES = 10          # combinações listadas por comprovante
+MAX_PASSOS_BUSCA = 5000000  # limite da busca de combinações por comprovante (< 1 s)
 
 
 # ---------------------------------------------------------------------------
@@ -60,12 +74,31 @@ def parse_relatorio(pdf_path):
     return lancamentos
 
 
+def _modalidade_por_conteudo(path):
+    """Fallback para lotes separados antes do MODALIDADES.json: 'PIX', 'BOL' ou None."""
+    try:
+        with pdfplumber.open(path) as pdf:
+            text = pdf.pages[0].extract_text() or ''
+    except Exception:
+        return None
+    if 'Valor total pago' in text:
+        return 'BOL'
+    if 'Chave' in text and 'Para' in text:
+        return 'PIX'
+    return None
+
+
 def parse_comprovantes(directory):
     """Return list of dicts parsed from filenames in COMPROVANTES_SEPARADOS/.
 
     Detects the optional _XDE Y suffix added when multiple pages share the
     same (valor, nome), e.g. CONCRECON_..._1DE2 and CONCRECON_..._2DE2.
     """
+    manifest_path = directory / MODALIDADES_FILE
+    try:
+        modalidades = json.loads(manifest_path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        modalidades = {}
     comprovantes = []
     for f in sorted(directory.glob('COMPROVANTE-*.pdf')):
         m = re.match(r'COMPROVANTE-(\d{8})-([\d,]+)-(.+)\.pdf', f.name)
@@ -87,6 +120,7 @@ def parse_comprovantes(directory):
             'nome_base': nome_base,
             'idx':       idx,
             'total':     total,
+            'modalidade': modalidades.get(f.name) or _modalidade_por_conteudo(f),
         })
     return comprovantes
 
@@ -94,6 +128,21 @@ def parse_comprovantes(directory):
 # ---------------------------------------------------------------------------
 # Matching
 # ---------------------------------------------------------------------------
+
+def _tokens(name):
+    tokens = set(re.split(r'[_\s.,\-/]+', _sanitize(name)))
+    return {t for t in tokens if len(t) > 1 and t not in STOPWORDS}
+
+
+def _is_federal(nome_comp):
+    nome = _sanitize(nome_comp)
+    return any(f in nome for f in FAVORECIDOS_FEDERAIS)
+
+
+def _credor_compativel(nome_comp, credor_sienge):
+    """True quando o comprovante e o credor compartilham uma palavra significativa."""
+    return bool(_tokens(nome_comp) & _tokens(credor_sienge))
+
 
 def _name_score(nome_comp, credor_sienge):
     """Token overlap score between comprovante name and SIENGE credor."""
@@ -167,13 +216,120 @@ def match(lancamentos, comprovantes):
     return matched, unmatched_c, unmatched_l
 
 
+def _cents(v):
+    return int(round(v * 100))
+
+
+def _find_combinations(target, candidates):
+    """Combinações de 2+ lançamentos cuja soma de líquido é exatamente target.
+
+    Retorna (lista de combinações, busca_completa). Cada combinação é uma lista
+    de lançamentos em ordem do relatório.
+    """
+    items = sorted(candidates, key=lambda l: l['liquido'], reverse=True)
+    values = [_cents(l['liquido']) for l in items]
+    goal = _cents(target)
+    suffix = [0] * (len(values) + 1)
+    for i in range(len(values) - 1, -1, -1):
+        suffix[i] = suffix[i + 1] + values[i]
+
+    solutions, chosen = [], []
+    steps = 0
+    complete = True
+
+    def dfs(start, remaining):
+        nonlocal steps, complete
+        if remaining == 0:
+            if len(chosen) >= 2:
+                solutions.append(sorted((items[i] for i in chosen), key=lambda l: l['_row']))
+            return
+        for i in range(start, len(values)):
+            if len(solutions) >= MAX_SOLUCOES:
+                return
+            steps += 1
+            if steps > MAX_PASSOS_BUSCA:
+                complete = False
+                return
+            if suffix[i] < remaining:
+                return              # nem somando todos os restantes chega no valor
+            if values[i] > remaining:
+                continue
+            chosen.append(i)
+            dfs(i + 1, remaining - values[i])
+            chosen.pop()
+
+    dfs(0, goal)
+    return solutions, complete
+
+
+def match_combinations(unmatched_c, unmatched_l):
+    """Etapa extra: comprovantes sem título x soma de 2+ títulos pendentes.
+
+    Associa automaticamente apenas quando é seguro (combinação única, todos os
+    títulos do mesmo credor do comprovante, sem disputa com outro comprovante).
+    O resto vira sugestão para conferência no app.
+
+    Retorna (auto: {filename: [lançamentos]}, sugestoes, ainda_sem_match).
+    """
+    found = {}
+    for c in unmatched_c:
+        federal = _is_federal(c['nome_base'])
+        candidates = [l for l in unmatched_l
+                      if federal or _credor_compativel(c['nome_base'], l['credor'])]
+        combos, complete = _find_combinations(c['valor'], candidates)
+        if combos:
+            found[c['filename']] = (c, combos, federal, complete)
+
+    def rows(combo):
+        return {l['_row'] for l in combo}
+
+    auto, sugestoes = {}, []
+    for fname, (c, combos, federal, complete) in found.items():
+        others = set()
+        for other, (_, other_combos, _, _) in found.items():
+            if other != fname:
+                for oc in other_combos:
+                    others |= rows(oc)
+        combo = combos[0]
+        same_credor = len({l['cd_cred'] for l in combo}) == 1
+        if (len(combos) == 1 and complete and not federal and same_credor
+                and not (rows(combo) & others)):
+            auto[fname] = combo
+            continue
+        if federal:
+            motivo = 'retenção federal: credor do título pode ser diferente do favorecido'
+        elif len(combos) > 1:
+            motivo = f'{len(combos)} combinações possíveis'
+        elif not same_credor:
+            motivo = 'títulos de credores diferentes'
+        else:
+            motivo = 'títulos disputados com outro comprovante'
+        if not complete:
+            motivo += ' (busca interrompida: podem existir outras combinações)'
+        sugestoes.append({'comprovante': c, 'opcoes': combos, 'motivo': motivo})
+
+    # Títulos já usados em associação automática saem das sugestões
+    used = {r for combo in auto.values() for r in rows(combo)}
+    for s in sugestoes:
+        s['opcoes'] = [o for o in s['opcoes'] if not (rows(o) & used)]
+    sugestoes = [s for s in sugestoes if s['opcoes']]
+
+    resolved = set(auto) | {s['comprovante']['filename'] for s in sugestoes}
+    ainda_sem_match = [c for c in unmatched_c if c['filename'] not in resolved]
+    return auto, sugestoes, ainda_sem_match
+
+
 # ---------------------------------------------------------------------------
 # Report
 # ---------------------------------------------------------------------------
 
-def print_report(matched, unmatched_c, unmatched_l):
-    def fmt_valor(v):
-        return f"R$ {v:,.2f}".replace(',', 'X').replace('.', ',').replace('X', '.')
+def fmt_valor(v):
+    return f"R$ {v:,.2f}".replace(',', 'X').replace('.', ',').replace('X', '.')
+
+
+def print_report(matched, unmatched_c, unmatched_l, auto=None, sugestoes=None):
+    auto = auto or {}
+    sugestoes = sugestoes or []
 
     multi = {f: cands for f, cands in matched.items() if len(cands) > 1}
     single = {f: cands for f, cands in matched.items() if len(cands) == 1}
@@ -195,6 +351,26 @@ def print_report(matched, unmatched_c, unmatched_l):
             for l in cands:
                 print(f"    -> {l['lancamento']} | {l['credor']} | {l['documento']}")
 
+    if auto:
+        print(f"\n{'='*70}")
+        print(f"  COMBINAÇÕES ASSOCIADAS AUTOMATICAMENTE ({len(auto)})")
+        print('='*70)
+        for fname, combo in auto.items():
+            print(f"  {fname} | {fmt_valor(sum(l['liquido'] for l in combo))}")
+            for l in combo:
+                print(f"    -> {l['lancamento']} | {l['credor']} | {fmt_valor(l['liquido'])}")
+
+    if sugestoes:
+        print(f"\n{'='*70}")
+        print(f"  SUGESTÕES PARA CONFERÊNCIA ({len(sugestoes)}) — confirme no QuickAttach")
+        print('='*70)
+        for s in sugestoes:
+            c = s['comprovante']
+            print(f"  {c['filename']} | {fmt_valor(c['valor'])} | {s['motivo']}")
+            for n, opcao in enumerate(s['opcoes'], 1):
+                desc = ' + '.join(f"{l['lancamento']} ({fmt_valor(l['liquido'])})" for l in opcao)
+                print(f"    opção {n}: {desc}")
+
     if unmatched_c:
         print(f"\n{'='*70}")
         print(f"  COMPROVANTES SEM MATCH NO SIENGE ({len(unmatched_c)})")
@@ -210,9 +386,10 @@ def print_report(matched, unmatched_c, unmatched_l):
             print(f"  {l['lancamento']} | {l['credor']} | {fmt_valor(l['liquido'])}")
 
     print(f"\n{'='*70}")
-    total_pairs = sum(len(c) for c in matched.values())
-    print(f"  Comprovantes: {len(matched)}  |  Pares (comprovante->lançamento): {total_pairs}  |  "
-          f"Sem match: {len(unmatched_c)}")
+    total_pairs = sum(len(c) for c in matched.values()) + sum(len(c) for c in auto.values())
+    print(f"  Comprovantes: {len(matched) + len(auto)}  |  "
+          f"Pares (comprovante->lançamento): {total_pairs}  |  "
+          f"Sugestões: {len(sugestoes)}  |  Sem match: {len(unmatched_c)}")
     print('='*70)
 
 
@@ -224,6 +401,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--data-lote', default=DATA_LOTE, help='Data no formato DDMMAAAA')
     parser.add_argument('--data-pasta', default=DATA_PASTA, help='Data no formato AAAAMMDD')
+    parser.add_argument('--modalidade', default='TODAS', choices=['TODAS', 'PIX', 'BOL'],
+                        help='Restringe o resultado aos comprovantes desta modalidade')
     args = parser.parse_args()
 
     data_lote = args.data_lote
@@ -235,34 +414,81 @@ def main():
     output_json = (BASE_DIR / 'RELATORIO_CONTAS_PAGAS' / f'RELATORIO_CONTAS_{data_pasta}'
                    / f'LANCAMENTOS_MATCHED_{data_lote}.json')
 
+    if not relatorio_pdf.exists():
+        raise SystemExit(f'ERRO: relatório não encontrado: {relatorio_pdf}')
+
     print(f"[1] Lendo relatório: {relatorio_pdf.name}")
     lancamentos = parse_relatorio(relatorio_pdf)
+    for row, l in enumerate(lancamentos):
+        l['_row'] = row
     print(f"    {len(lancamentos)} lançamentos extraídos")
 
     print(f"[2] Lendo comprovantes: {comprovantes_dir.name}/")
-    comprovantes = parse_comprovantes(comprovantes_dir)
+    comprovantes = parse_comprovantes(comprovantes_dir) if comprovantes_dir.exists() else []
     print(f"    {len(comprovantes)} comprovantes encontrados")
+
+    # O cruzamento usa todos os comprovantes do lote (para que títulos pagos por
+    # outra modalidade não sejam oferecidos de novo); só o resultado é filtrado.
+    modalidade = args.modalidade
+    if modalidade == 'TODAS':
+        def selecionado(c):
+            return True
+    else:
+        def selecionado(c):
+            return c['modalidade'] == modalidade
+        n_sel = sum(1 for c in comprovantes if selecionado(c))
+        print(f"    Modalidade {modalidade}: {n_sel} comprovantes selecionados")
+        if not n_sel:
+            print(f"    AVISO: nenhum comprovante {modalidade} neste lote.")
+        sem_modalidade = [c['filename'] for c in comprovantes if not c['modalidade']]
+        if sem_modalidade:
+            print(f"    AVISO: modalidade não identificada (ignorados): {', '.join(sem_modalidade)}")
 
     print("[3] Cruzando por valor líquido...")
     matched, unmatched_c, unmatched_l = match(lancamentos, comprovantes)
 
-    print_report(matched, unmatched_c, unmatched_l)
+    print("[4] Procurando combinações de títulos para comprovantes sem match...")
+    auto, sugestoes, unmatched_c = match_combinations(unmatched_c, unmatched_l)
+    used_rows = {l['_row'] for combo in auto.values() for l in combo}
+    unmatched_l = [l for l in unmatched_l if l['_row'] not in used_rows]
 
-    pairs = [
-        {'comprovante': fname, 'lancamento': l['lancamento']}
-        for fname, cands in matched.items()
-        for l in cands
-    ]
+    by_name = {c['filename']: c for c in comprovantes}
+    matched   = {f: ls for f, ls in matched.items() if selecionado(by_name[f])}
+    auto      = {f: ls for f, ls in auto.items() if selecionado(by_name[f])}
+    sugestoes = [s for s in sugestoes if selecionado(s['comprovante'])]
+    unmatched_c = [c for c in unmatched_c if selecionado(c)]
+
+    print_report(matched, unmatched_c, unmatched_l, auto, sugestoes)
+    if modalidade != 'TODAS':
+        print(f"  Obs.: modalidade {modalidade} — títulos pagos por outras modalidades "
+              "aparecem como 'sem comprovante'.")
+
+    def lanc_json(l):
+        return {'lancamento': l['lancamento'], 'credor': l['credor'], 'liquido': l['liquido']}
+
+    pairs, seen = [], set()
+    for fname, cands in list(matched.items()) + list(auto.items()):
+        for l in cands:
+            if (fname, l['lancamento']) not in seen:   # parcelas do mesmo título
+                seen.add((fname, l['lancamento']))
+                pairs.append({'comprovante': fname, 'lancamento': l['lancamento']})
     result = {
+        'modalidade': modalidade,
         'pairs': pairs,
-        'unmatched_comprovantes': [c['filename'] for c in unmatched_c],
-        'unmatched_lancamentos': [
-            {'lancamento': l['lancamento'], 'credor': l['credor'], 'liquido': l['liquido']}
-            for l in unmatched_l
+        'sugestoes': [
+            {
+                'comprovante': s['comprovante']['filename'],
+                'valor': s['comprovante']['valor'],
+                'motivo': s['motivo'],
+                'opcoes': [[lanc_json(l) for l in opcao] for opcao in s['opcoes']],
+            }
+            for s in sugestoes
         ],
+        'unmatched_comprovantes': [c['filename'] for c in unmatched_c],
+        'unmatched_lancamentos': [lanc_json(l) for l in unmatched_l],
     }
-    output_json.write_text(json.dumps(result, ensure_ascii=False, indent=2))
-    print(f"\n[4] Resultado salvo em: {output_json.name}")
+    output_json.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
+    print(f"\n[5] Resultado salvo em: {output_json.name}")
 
     return result
 

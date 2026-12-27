@@ -14,7 +14,7 @@ from datetime import date
 from pathlib import Path
 from tkinter import filedialog, messagebox, scrolledtext, simpledialog, ttk
 
-APP_VERSION = '1.1.0'
+APP_VERSION = '1.2.0'
 FROZEN      = getattr(sys, 'frozen', False)  # True quando empacotado (QuickAttach.exe)
 SCRIPTS_DIR = Path(getattr(sys, '_MEIPASS', Path(__file__).parent))  # onde estão os .py
 BASE_DIR    = Path.home() / 'QuickAttach'   # pasta de dados do usuário
@@ -32,6 +32,7 @@ btn_relatorio: ttk.Button = None
 btn_anexar: ttk.Button = None
 date_entry: ttk.Entry = None
 empresa_entry: ttk.Entry = None
+modalidade_var: tk.StringVar = None
 pix_label: ttk.Label = None
 bol_label: ttk.Label = None
 log_text: scrolledtext.ScrolledText = None
@@ -257,23 +258,41 @@ def select_pdf(tipo: str) -> None:
         date_entry.insert(0, f'{dd}/{mm}/{yyyy}')
 
 
+MODALIDADES = {'TODAS': 'Todas', 'PIX': 'Somente PIX', 'BOL': 'Somente Boletos'}
+
+
+def _matched_json(data_lote: str, data_pasta: str) -> Path:
+    return (BASE_DIR / 'RELATORIO_CONTAS_PAGAS' / f'RELATORIO_CONTAS_{data_pasta}'
+            / f'LANCAMENTOS_MATCHED_{data_lote}.json')
+
+
+def _fmt_valor(v: float) -> str:
+    return f'R$ {v:,.2f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+
+
 def subir_comprovantes() -> None:
     date_str = date_entry.get().strip()
     data_lote, data_pasta = _parse_date(date_str)
     if not data_lote:
         messagebox.showerror('Data inválida', 'Use o formato DD/MM/AAAA  (ex: 20/04/2026).')
         return
-    if not _pix_path and not _bol_path:
-        messagebox.showerror('Sem arquivo', 'Selecione pelo menos um PDF (PIX ou BOL).')
+    modalidade = modalidade_var.get()
+    pix = _pix_path if modalidade in ('TODAS', 'PIX') else ''
+    bol = _bol_path if modalidade in ('TODAS', 'BOL') else ''
+    if not pix and not bol:
+        msg = {'TODAS': 'Selecione pelo menos um PDF (PIX ou BOL).',
+               'PIX': 'Modalidade "Somente PIX": selecione o PDF de PIX.',
+               'BOL': 'Modalidade "Somente Boletos": selecione o PDF de BOL.'}[modalidade]
+        messagebox.showerror('Sem arquivo', msg)
         return
 
     cmd = _script_cmd('split_comprovantes', '--data-lote', data_lote, '--data-pasta', data_pasta)
-    if _pix_path:
-        cmd += ['--pix', _pix_path]
-    if _bol_path:
-        cmd += ['--bol', _bol_path]
+    if pix:
+        cmd += ['--pix', pix]
+    if bol:
+        cmd += ['--bol', bol]
 
-    _append_log(f'=== Subir Comprovantes — {date_str} ===')
+    _append_log(f'=== Subir Comprovantes ({MODALIDADES[modalidade]}) — {date_str} ===')
     _run_chain([cmd], 'Subir Comprovantes',
                on_complete=lambda rc: _apply_state(1 if rc == 0 else 0))
 
@@ -293,15 +312,115 @@ def emitir_relatorio() -> None:
         '--empresa', empresa,
         '--data-pasta', data_pasta,
     )
+    modalidade = modalidade_var.get()
     cmd_ext = _script_cmd(
         'extrair_lancamentos',
         '--data-lote', data_lote,
         '--data-pasta', data_pasta,
+        '--modalidade', modalidade,
     )
 
-    _append_log(f'=== Emitir Relatório + Matching — {date_str} ===')
-    _run_chain([cmd_rel, cmd_ext], 'Emitir Relatório',
-               on_complete=lambda rc: _apply_state(2 if rc == 0 else 1))
+    def _done(rc: int) -> None:
+        if rc == 0:
+            revisar_sugestoes(_matched_json(data_lote, data_pasta))
+        _apply_state(2 if rc == 0 else 1)
+
+    _append_log(f'=== Emitir Relatório + Matching ({MODALIDADES[modalidade]}) — {date_str} ===')
+    _run_chain([cmd_rel, cmd_ext], 'Emitir Relatório', on_complete=_done)
+
+
+def revisar_sugestoes(json_path: Path) -> None:
+    """Mostra as combinações sugeridas e grava no JSON só as confirmadas."""
+    try:
+        data = json.loads(json_path.read_text(encoding='utf-8'))
+    except (OSError, ValueError) as e:
+        _append_log(f'AVISO: não foi possível ler {json_path.name}: {e}')
+        return
+    sugestoes = data.get('sugestoes') or []
+    if not sugestoes:
+        return
+
+    win = tk.Toplevel(root)
+    win.title('Conferir associações sugeridas')
+    win.geometry('820x560')
+    win.transient(root)
+    win.grab_set()
+
+    ttk.Label(
+        win, padding='12 10 12 4', justify='left', font=('Helvetica', 9), wraplength=780,
+        text='Estes comprovantes batem com a soma de mais de um título, mas precisam de conferência. '
+             'Escolha a combinação correta de cada um, ou "Não associar". '
+             'O comprovante será anexado em todos os títulos escolhidos.',
+    ).pack(fill='x')
+
+    outer = ttk.Frame(win)
+    outer.pack(fill='both', expand=True, padx=12)
+    canvas = tk.Canvas(outer, bg='#ecf0f1', highlightthickness=0)
+    scroll = ttk.Scrollbar(outer, orient='vertical', command=canvas.yview)
+    body = ttk.Frame(canvas)
+    body.bind('<Configure>', lambda e: canvas.configure(scrollregion=canvas.bbox('all')))
+    canvas.create_window((0, 0), window=body, anchor='nw')
+    canvas.configure(yscrollcommand=scroll.set)
+    canvas.pack(side='left', fill='both', expand=True)
+    scroll.pack(side='right', fill='y')
+
+    escolhas = []
+    for s in sugestoes:
+        box = ttk.LabelFrame(body, padding='8 4',
+                             text=f"{s['comprovante']}  —  {_fmt_valor(s['valor'])}")
+        box.pack(fill='x', pady=4, padx=2)
+        ttk.Label(box, text=s['motivo'], foreground='#c0392b',
+                  font=('Helvetica', 9, 'italic')).pack(anchor='w')
+        var = tk.IntVar(value=-1)
+        for n, opcao in enumerate(s['opcoes']):
+            linhas = '\n'.join(f"      título {l['lancamento']}  {_fmt_valor(l['liquido']):>14}   {l['credor']}"
+                               for l in opcao)
+            ttk.Radiobutton(box, variable=var, value=n,
+                            text=f'Opção {n + 1}:\n{linhas}').pack(anchor='w', pady=2)
+        ttk.Radiobutton(box, variable=var, value=-1, text='Não associar').pack(anchor='w', pady=2)
+        escolhas.append(var)
+
+    def confirmar() -> None:
+        usados, novos, confirmados = {}, [], []
+        for s, var in zip(sugestoes, escolhas):
+            n = var.get()
+            if n < 0:
+                continue
+            for l in s['opcoes'][n]:
+                if l['lancamento'] in usados:
+                    messagebox.showerror(
+                        'Título repetido',
+                        f"O título {l['lancamento']} foi escolhido para dois comprovantes:\n"
+                        f"{usados[l['lancamento']]}\n{s['comprovante']}", parent=win)
+                    return
+                usados[l['lancamento']] = s['comprovante']
+                novos.append({'comprovante': s['comprovante'], 'lancamento': l['lancamento']})
+            confirmados.append(s['comprovante'])
+
+        data['pairs'].extend(novos)
+        data['unmatched_comprovantes'] = data.get('unmatched_comprovantes', []) + [
+            s['comprovante'] for s in sugestoes if s['comprovante'] not in confirmados]
+        data['sugestoes'] = []
+        data['unmatched_lancamentos'] = [l for l in data.get('unmatched_lancamentos', [])
+                                         if l['lancamento'] not in usados]
+        json_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+        _append_log(f'\nConferência: {len(confirmados)} de {len(sugestoes)} sugestões confirmadas '
+                    f'({len(novos)} pares adicionados).')
+        for p in novos:
+            _append_log(f"  {p['comprovante']} -> {p['lancamento']}")
+        win.destroy()
+
+    def nenhuma() -> None:
+        for var in escolhas:
+            var.set(-1)
+        confirmar()
+
+    btns = ttk.Frame(win, padding='12 8')
+    btns.pack(fill='x')
+    ttk.Button(btns, text='Confirmar', style='Action.TButton', command=confirmar).pack(side='right')
+    ttk.Button(btns, text='Não associar nenhuma', command=nenhuma).pack(side='right', padx=8)
+    win.protocol('WM_DELETE_WINDOW', nenhuma)
+    root.wait_window(win)
 
 
 def anexar_comprovantes() -> None:
@@ -328,12 +447,12 @@ def anexar_comprovantes() -> None:
 
 def build_ui() -> tk.Tk:
     global root, btn_subir, btn_relatorio, btn_anexar
-    global date_entry, empresa_entry, pix_label, bol_label
+    global date_entry, empresa_entry, modalidade_var, pix_label, bol_label
     global log_text, status_var
 
     root = tk.Tk()
     root.title('QuickAttach — Condomínio Solar Sinatra')
-    root.geometry('880x700')
+    root.geometry('880x740')
     root.resizable(True, True)
     root.configure(bg='#ecf0f1')
     ico = SCRIPTS_DIR / 'quickattach.ico'
@@ -377,6 +496,14 @@ def build_ui() -> tk.Tk:
     empresa_entry = ttk.Entry(cfg, width=8, font=('Helvetica', 10))
     empresa_entry.insert(0, '12')
     empresa_entry.grid(row=0, column=3, padx=4)
+
+    ttk.Label(cfg, text='Modalidade:').grid(row=1, column=0, sticky='w', padx=4, pady=(6, 0))
+    modalidade_var = tk.StringVar(value='TODAS')
+    mod_row = ttk.Frame(cfg)
+    mod_row.grid(row=1, column=1, columnspan=3, sticky='w', pady=(6, 0))
+    for valor, texto in MODALIDADES.items():
+        ttk.Radiobutton(mod_row, text=texto, value=valor,
+                        variable=modalidade_var).pack(side='left', padx=(4, 12))
 
     # ── Área em duas colunas ─────────────────────────────────────────────────
     cols = ttk.Frame(root, padding='8 0')

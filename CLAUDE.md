@@ -161,10 +161,19 @@ Primary match key: `liquido` value. Disambiguation when multiple SIENGE entries 
 - **Name similarity** — Jaccard token-overlap score between sanitized comprovante name and `credor`
 - **Attach to all** — when best and second-best name scores are tied
 
+**Combinations** (`match_combinations`): after the exact pass, each unmatched comprovante is tested against sums of 2+ unmatched lançamentos (DFS over cents, `MAX_SOLUCOES` / `MAX_PASSOS_BUSCA` caps). Candidates must share a significant name token with the comprovante (`STOPWORDS` removed) — except federal retentions (`FAVORECIDOS_FEDERAIS`: Ministério da Fazenda / Previdência, Receita Federal), where any credor is allowed. Auto-associated only when there is exactly one combination, all títulos share the same `cd_cred`, it is not federal and no título is disputed by another comprovante. Everything else goes to `sugestoes` in the JSON and is confirmed by the user in the app's review dialog (`revisar_sugestoes` in app.py), which moves the chosen ones into `pairs`. A comprovante covering several títulos is attached to **all** of them (client decision). With random values and no credor filter, coincidental exact sums are common — keep federal cases confirmation-only.
+
+The exact-value pass does **not** check the credor name: a 1:1 value collision between different credores is matched anyway (and can consume a título that belonged to a combination).
+
+**Modalidade** (`--modalidade TODAS|PIX|BOL`): `split_comprovantes.py` records each file's type in `COMPROVANTES_SEP_{AAAAMMDD}/MODALIDADES.json` (merged across runs; content sniffing is the fallback for older batches). Matching always runs on *all* comprovantes of the batch, so títulos paid by another modality are not offered again; only the output (`pairs`, `sugestoes`, `unmatched_comprovantes`) is filtered.
+
 JSON output:
 ```json
 {
+  "modalidade": "TODAS",
   "pairs": [{"comprovante": "COMPROVANTE-....pdf", "lancamento": "71416"}],
+  "sugestoes": [{"comprovante": "...", "valor": 250.5, "motivo": "...",
+                 "opcoes": [[{"lancamento": "5", "credor": "...", "liquido": 100.25}, ...]]}],
   "unmatched_comprovantes": [],
   "unmatched_lancamentos": [{"lancamento": "71416", "credor": "...", "liquido": 4125.0}]
 }
