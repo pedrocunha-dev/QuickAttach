@@ -282,15 +282,18 @@ def fill_form(ctx, frame, page):
     print('[4] Preenchendo Empresa...')
 
     frame.fill('#entity\\.empresa\\.cdEmpresaView', EMPRESA_CD)
+    # Só Tab: Enter aciona o Visualizar e emite um relatório com as datas padrão
     frame.press('#entity\\.empresa\\.cdEmpresaView', 'Tab')
-    time.sleep(2)
-
-    try:
-        frame.press('#entity\\.empresa\\.cdEmpresaView', 'Enter')
-        time.sleep(1)
-    except: pass
-
-    empresa_name = frame.get_attribute('#entity\\.empresa\\.nmEmpresa', 'value') or ''
+    empresa_name = ''
+    for _ in range(40):
+        time.sleep(0.5)
+        empresa_name = frame.evaluate(
+            'document.getElementById("entity.empresa.nmEmpresa")?.value || ""').strip()
+        if empresa_name:
+            break
+    if not empresa_name:
+        raise SystemExit(f'ERRO: o SIENGE nao carregou a empresa {EMPRESA_CD}. '
+                         'Confira o codigo da empresa e tente novamente.')
     print(f'  Empresa: {EMPRESA_CD} — {empresa_name}')
 
     print('[5] Preenchendo datas de pagamento...')

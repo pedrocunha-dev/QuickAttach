@@ -223,7 +223,7 @@ JSON output:
 
 ## Melhorias pendentes
 
-**Unreleased (on `master` since 2026-12-28, after v1.2.1):** waiting for the Adicionar button, retries and final summary in `sienge_anexar.py` (tested only against a simulated SIENGE); "Folha de Pagamento" modality with PIX composition (upload not tested).
+**Unreleased (on `master` since 2026-12-28, after v1.2.1):** waiting for the Adicionar button, retries and final summary in `sienge_anexar.py` (tested only against a simulated SIENGE); "Folha de Pagamento" modality with PIX composition (upload not tested); removal of the wrong report opened before the correct one (tested on the real SIENGE).
 
 ### Conferir o credor também no cruzamento por valor exato (recomendado em 2026-12-26, não implementado)
 
@@ -355,6 +355,8 @@ frame.evaluate(f'''
 ''')
 ```
 Read current value via `frame.evaluate('document.getElementById("id").value')` — never `get_attribute('value')`.
+
+**Never press Enter in the Contas Pagas form:** it triggers *Visualizar* and opens a report with the default dates. Tab alone loads the empresa name; `fill_form()` waits for it and aborts if the code is invalid.
 
 ### Padrão IS_request / lupas
 
