@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import threading
+import traceback
 import tkinter as tk
 from datetime import date
 from pathlib import Path
@@ -104,7 +105,17 @@ def _run_script(name: str, args: list) -> None:
         sys.stdout.reconfigure(encoding='utf-8', errors='replace', line_buffering=True)
         sys.stderr = sys.stdout
     sys.argv = [name, *args]
-    importlib.import_module(name).main()
+    try:
+        importlib.import_module(name).main()
+    except SystemExit as e:
+        if isinstance(e.code, str):
+            print(e.code)
+            sys.exit(1)
+        raise
+    except Exception:
+        # Sem isto o .exe abre a janela "Unhandled exception in script"
+        traceback.print_exc()
+        sys.exit(1)
 
 
 def _selftest() -> None:
@@ -387,7 +398,10 @@ def revisar_sugestoes(json_path: Path) -> None:
             if n < 0:
                 continue
             for l in s['opcoes'][n]:
-                if l['lancamento'] in usados:
+                dono = usados.get(l['lancamento'])
+                if dono == s['comprovante']:
+                    continue  # duas parcelas do mesmo título: um anexo basta
+                if dono:
                     messagebox.showerror(
                         'Título repetido',
                         f"O título {l['lancamento']} foi escolhido para dois comprovantes:\n"

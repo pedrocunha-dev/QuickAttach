@@ -6,13 +6,16 @@ import time
 from pathlib import Path
 from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
 
-from navegador import launch_browser
+from navegador import launch_browser, new_context
 
 BASE_DIR = Path.home() / 'QuickAttach'
 DATA_INICIO = '20/04/2026'
 DATA_FIM = '20/04/2026'
 EMPRESA_CD = '12'
 DATA_PASTA = '20260420'    # AAAAMMDD
+SIENGE_URL = 'https://escolengenharia.sienge.com.br/sienge/'
+MENU_TIMEOUT = 30000       # ms por clique no menu
+MENU_TENTATIVAS = 3
 
 
 def _find_credentials():
@@ -34,7 +37,7 @@ def read_credentials():
 
 def login_sienge(page, login, senha):
     print('[1] Abrindo SIENGE...')
-    page.goto('https://escolengenharia.sienge.com.br/sienge/', timeout=30000)
+    page.goto(SIENGE_URL, timeout=30000)
     try:
         page.wait_for_selector('input[name="username"], #username', timeout=15000)
     except:
@@ -90,15 +93,37 @@ def login_sienge(page, login, senha):
     return page
 
 
+def _open_menu(page):
+    page.click('[aria-label="FIN"]', timeout=MENU_TIMEOUT)
+    time.sleep(2)
+    page.click('text=Contas a Pagar', timeout=MENU_TIMEOUT)
+    time.sleep(2)
+    page.click('text=Relatórios', timeout=MENU_TIMEOUT)
+    time.sleep(2)
+    page.click('text=Contas pagas', timeout=MENU_TIMEOUT)
+
+
 def navigate_to_form(page):
+    """Abre o formulário Contas Pagas. Retorna (page, frame): a aba pode mudar."""
     print('[3] Navegando para Contas Pagas...')
-    page.click('[aria-label="FIN"]', timeout=10000)
-    time.sleep(2)
-    page.click('text=Contas a Pagar', timeout=10000)
-    time.sleep(2)
-    page.click('text=Relatórios', timeout=10000)
-    time.sleep(2)
-    page.click('text=Contas pagas', timeout=10000)
+    for tentativa in range(1, MENU_TENTATIVAS + 1):
+        try:
+            if tentativa > 1:
+                # Aba nova: a anterior pode estar travada e nem aceitar reload
+                page = page.context.new_page()
+                page.goto(SIENGE_URL, timeout=60000)
+                page.wait_for_selector('[aria-label="FIN"]', timeout=60000)
+                time.sleep(3)
+            _open_menu(page)
+            break
+        except PWTimeout as e:
+            print(f'  AVISO: SIENGE nao respondeu (tentativa {tentativa}/{MENU_TENTATIVAS}): '
+                  f'{str(e).splitlines()[0]}')
+    else:
+        raise SystemExit(
+            'ERRO: o SIENGE nao respondeu ao abrir o menu Contas Pagas. '
+            'Aguarde alguns minutos e clique em "Emitir Relatorio" novamente.'
+        )
 
     print('  Aguardando iframe do formulário (até 60s)...')
     main_url = page.url
@@ -151,7 +176,7 @@ def navigate_to_form(page):
         print(f'  Frames disponiveis: {urls}')
         raise RuntimeError('Iframe do formulário não encontrado')
     print(f'  Iframe localizado: {frame.url[:80]}')
-    return frame
+    return page, frame
 
 
 def _dismiss_notifications(page):
@@ -404,12 +429,11 @@ def main():
 
     with sync_playwright() as p:
         browser = launch_browser(p, headless=False, slow_mo=400)
-        ctx = browser.new_context(viewport={'width': 1600, 'height': 900},
-                                  accept_downloads=True)
+        ctx = new_context(browser, accept_downloads=True)
         page = ctx.new_page()
 
         page = login_sienge(page, login, senha)
-        frame = navigate_to_form(page)
+        page, frame = navigate_to_form(page)
         fill_form(ctx, frame, page)
 
         try:

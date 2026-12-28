@@ -346,6 +346,15 @@ Read current value via `frame.evaluate('document.getElementById("id").value')` �
 2. Overlay loads in a **new iframe** on the main page (not a new window) — identify by URL (`spjGenericSearch.do`)
 3. Interact with checkboxes → confirm with `input[value="Selecionar"]`
 
+### Página travada após o login (lote 17/12/2026, corrigido em 2026-12-28)
+
+`Page.click` timing out with `performing click action` as the **last** log line means the page's main thread was frozen (the selector is fine). An overlay would log `intercepts pointer events` instead. It happened on the client's Edge at the `FIN` click, while SIENGE was loading third-party widgets (Freshchat, Beamer) — the likely trigger, not proven.
+
+- Create contexts with `navegador.new_context()`: it blocks those widgets (chat, push prompt, announcements).
+- `navigate_to_form()` retries in a **new tab** (up to `MENU_TENTATIVAS`) and returns `(page, frame)` — keep using the returned `page`. Never call APIs without timeout (`query_selector`, `evaluate`) on a possibly frozen page.
+- Opening `#/common/page/1843` (Contas Pagas) directly in a new tab does **not** load the iframe; the menu clicks are required.
+- `_run_script` in app.py prints the traceback and exits 1, so the frozen app doesn't open the "Unhandled exception in script" window.
+
 ### Notificações push
 
 ```python

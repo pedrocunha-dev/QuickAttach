@@ -8,7 +8,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
 
-from navegador import launch_browser
+from navegador import launch_browser, new_context
 
 BASE_DIR = Path.home() / 'QuickAttach'
 DATA_LOTE = '20042026'
@@ -574,7 +574,7 @@ def main():
 
     with sync_playwright() as p:
         browser = launch_browser(p, headless=False, slow_mo=400)
-        ctx = browser.new_context(viewport={'width': 1600, 'height': 900})
+        ctx = new_context(browser)
         page = ctx.new_page()
 
         page = login_sienge(page, login, senha)

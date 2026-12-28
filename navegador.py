@@ -1,4 +1,17 @@
 """Abertura do navegador usado pelas etapas SIENGE."""
+import re
+
+# Chat (Freshchat) e avisos/push (Beamer) que o SIENGE carrega logo após o login.
+# Não são usados pela automação e podem travar ou cobrir a página.
+_WIDGETS = re.compile(
+    r'^https?://([^/]*\.)?(freshchat\.com|getbeamer\.com|novidades\.sienge\.com\.br)/')
+
+
+def new_context(browser, **kwargs):
+    """Cria o contexto do navegador sem os widgets de terceiros do SIENGE."""
+    ctx = browser.new_context(viewport={'width': 1600, 'height': 900}, **kwargs)
+    ctx.route(_WIDGETS, lambda route: route.abort())
+    return ctx
 
 
 def launch_browser(p, **kwargs):
