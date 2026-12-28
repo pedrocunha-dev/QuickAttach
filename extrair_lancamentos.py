@@ -21,6 +21,13 @@ MODALIDADES_FILE = 'MODALIDADES.json'   # gravado por split_comprovantes.py
 # Favorecidos de retenções federais: o credor do título pode ser outro
 FAVORECIDOS_FEDERAIS = ('MINISTERIO_DA_FAZENDA', 'MINISTERIO_DA_PREVIDENCIA', 'RECEITA_FEDERAL')
 
+# Retenções/tributos municipais: o comprovante traz a secretaria ou o município, e o
+# título no SIENGE fica sempre no credor "Prefeitura Municipal do Natal"
+FAVORECIDOS_MUNICIPAIS = re.compile(
+    r'SECRETARIA_MUNICIPAL_DE_(FINANCAS|TRIBUTACAO)|(^|_)(SEFIN|SEMUT)(_|$)'
+    r'|(PREFEITURA(_MUNICIPAL)?|MUNICIPIO)_D[EO]_NATAL')
+CREDOR_MUNICIPAL = re.compile(r'PREFEITURA_MUNICIPAL_D[EO]_NATAL')
+
 # PDF da folha (gravado inteiro por split_comprovantes.py; valor no nome é opcional) e
 # trecho do credor que identifica os títulos de folha no SIENGE
 FOLHA_NOME = 'FOLHA_DE_PAGAMENTO'
@@ -176,6 +183,10 @@ def _tokens(name):
 def _is_federal(nome_comp):
     nome = _sanitize(nome_comp)
     return any(f in nome for f in FAVORECIDOS_FEDERAIS)
+
+
+def _is_municipal(nome_comp):
+    return bool(FAVORECIDOS_MUNICIPAIS.search(_sanitize(nome_comp)))
 
 
 def _credor_compativel(nome_comp, credor_sienge):
@@ -376,8 +387,11 @@ def match_combinations(unmatched_c, unmatched_l):
     found = {}
     for c in unmatched_c:
         federal = _is_federal(c['nome_base'])
-        candidates = [l for l in unmatched_l
-                      if federal or _credor_compativel(c['nome_base'], l['credor'])]
+        if _is_municipal(c['nome_base']):
+            candidates = [l for l in unmatched_l if CREDOR_MUNICIPAL.search(_sanitize(l['credor']))]
+        else:
+            candidates = [l for l in unmatched_l
+                          if federal or _credor_compativel(c['nome_base'], l['credor'])]
         combos, complete = _find_combinations(c['valor'], candidates)
         if combos:
             found[c['filename']] = (c, combos, federal, complete)
@@ -394,12 +408,17 @@ def match_combinations(unmatched_c, unmatched_l):
                     others |= rows(oc)
         combo = combos[0]
         same_credor = len({l['cd_cred'] for l in combo}) == 1
-        if (len(combos) == 1 and complete and not federal and same_credor
+        municipal = _is_municipal(c['nome_base'])
+        if (len(combos) == 1 and complete and not federal and not municipal and same_credor
                 and not (rows(combo) & others)):
             auto[fname] = combo
             continue
         if federal:
             motivo = 'retenção federal: credor do título pode ser diferente do favorecido'
+        elif municipal:
+            motivo = 'retenção municipal: confirme os títulos da Prefeitura'
+            if len(combos) > 1:
+                motivo += f' ({len(combos)} combinações possíveis)'
         elif len(combos) > 1:
             motivo = f'{len(combos)} combinações possíveis'
         elif not same_credor:
