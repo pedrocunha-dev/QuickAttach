@@ -21,6 +21,11 @@ MODALIDADES_FILE = 'MODALIDADES.json'   # gravado por split_comprovantes.py
 # Favorecidos de retenções federais: o credor do título pode ser outro
 FAVORECIDOS_FEDERAIS = ('MINISTERIO_DA_FAZENDA', 'MINISTERIO_DA_PREVIDENCIA', 'RECEITA_FEDERAL')
 
+# PDF da folha (gravado inteiro por split_comprovantes.py, sem valor no nome) e
+# trecho do credor que identifica os títulos de folha no SIENGE
+FOLHA_NOME = 'FOLHA_DE_PAGAMENTO'
+FOLHA_CREDOR = 'FOLHA_DE_PAG'
+
 # Palavras ignoradas ao comparar nome do comprovante com o credor
 STOPWORDS = {
     'LTDA', 'ME', 'EPP', 'EIRELI', 'SA', 'S/A', 'MEI', 'CIA', 'DE', 'DA', 'DO', 'DAS', 'DOS',
@@ -88,6 +93,18 @@ def _modalidade_por_conteudo(path):
     return None
 
 
+def _valores_no_pdf(path):
+    """Todos os valores monetários do texto do PDF, em centavos (vazio se for imagem)."""
+    try:
+        with pdfplumber.open(path) as pdf:
+            text = '\n'.join(p.extract_text() or '' for p in pdf.pages)
+    except Exception as e:
+        print(f"    AVISO: nao foi possivel ler o texto de {path.name}: {type(e).__name__}")
+        return set()
+    return {int(re.sub(r'\D', '', v))
+            for v in re.findall(r'(?<![\d.,])\d[\d.]*,\d{2}(?!\d)', text)}
+
+
 def parse_comprovantes(directory):
     """Return list of dicts parsed from filenames in COMPROVANTES_SEPARADOS/.
 
@@ -101,6 +118,14 @@ def parse_comprovantes(directory):
         modalidades = {}
     comprovantes = []
     for f in sorted(directory.glob('COMPROVANTE-*.pdf')):
+        m = re.fullmatch(rf'COMPROVANTE-(\d{{8}})-{FOLHA_NOME}\.pdf', f.name)
+        if m:
+            comprovantes.append({
+                'filename': f.name, 'data': m.group(1), 'valor': None,
+                'nome': FOLHA_NOME, 'nome_base': FOLHA_NOME, 'idx': 1, 'total': 1,
+                'modalidade': 'FOLHA', 'valores_pdf': _valores_no_pdf(f),
+            })
+            continue
         m = re.match(r'COMPROVANTE-(\d{8})-([\d,]+)-(.+)\.pdf', f.name)
         if not m:
             continue
@@ -262,6 +287,34 @@ def _find_combinations(target, candidates):
     return solutions, complete
 
 
+def match_folha(folhas, lancamentos):
+    """PDF da folha x títulos com credor "Folha de Pagamento".
+
+    Associa automaticamente só os títulos cujo valor aparece no PDF. Se nenhum
+    aparecer, os títulos de folha viram sugestão para conferência no app.
+
+    Retorna (auto: {filename: [lançamentos]}, sugestoes, sem_match).
+    """
+    titulos = [l for l in lancamentos if FOLHA_CREDOR in _sanitize(l['credor'])]
+    auto, sugestoes, sem_match = {}, [], []
+    for c in folhas:
+        if not titulos:
+            sem_match.append(c)
+            continue
+        achados = [l for l in titulos if _cents(l['liquido']) in c['valores_pdf']]
+        if achados:
+            auto[c['filename']] = achados
+            continue
+        opcoes = [[l] for l in titulos]
+        motivo = 'valor do título não encontrado no PDF da folha'
+        if len(titulos) > 1:
+            opcoes.insert(0, titulos)
+            if sum(_cents(l['liquido']) for l in titulos) in c['valores_pdf']:
+                motivo = 'o PDF traz a soma dos títulos de folha (opção 1)'
+        sugestoes.append({'comprovante': c, 'opcoes': opcoes, 'motivo': motivo})
+    return auto, sugestoes, sem_match
+
+
 def match_combinations(unmatched_c, unmatched_l):
     """Etapa extra: comprovantes sem título x soma de 2+ títulos pendentes.
 
@@ -324,6 +377,8 @@ def match_combinations(unmatched_c, unmatched_l):
 # ---------------------------------------------------------------------------
 
 def fmt_valor(v):
+    if v is None:
+        return 'valor não identificado'
     return f"R$ {v:,.2f}".replace(',', 'X').replace('.', ',').replace('X', '.')
 
 
@@ -401,7 +456,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--data-lote', default=DATA_LOTE, help='Data no formato DDMMAAAA')
     parser.add_argument('--data-pasta', default=DATA_PASTA, help='Data no formato AAAAMMDD')
-    parser.add_argument('--modalidade', default='TODAS', choices=['TODAS', 'PIX', 'BOL'],
+    parser.add_argument('--modalidade', default='TODAS', choices=['TODAS', 'PIX', 'BOL', 'FOLHA'],
                         help='Restringe o resultado aos comprovantes desta modalidade')
     args = parser.parse_args()
 
@@ -444,13 +499,26 @@ def main():
         if sem_modalidade:
             print(f"    AVISO: modalidade não identificada (ignorados): {', '.join(sem_modalidade)}")
 
+    folhas = [c for c in comprovantes if c['modalidade'] == 'FOLHA']
+    folha_auto, folha_sug, folha_sem = match_folha(folhas, lancamentos)
+    # Com o PDF da folha no lote, os títulos de folha não são oferecidos a PIX/BOL
+    folha_rows = {l['_row'] for ls in folha_auto.values() for l in ls}
+    folha_pend = {l['_row']: l for s in folha_sug for o in s['opcoes'] for l in o}
+
     print("[3] Cruzando por valor líquido...")
-    matched, unmatched_c, unmatched_l = match(lancamentos, comprovantes)
+    matched, unmatched_c, unmatched_l = match(
+        [l for l in lancamentos if l['_row'] not in folha_rows and l['_row'] not in folha_pend],
+        [c for c in comprovantes if c['modalidade'] != 'FOLHA'])
 
     print("[4] Procurando combinações de títulos para comprovantes sem match...")
     auto, sugestoes, unmatched_c = match_combinations(unmatched_c, unmatched_l)
     used_rows = {l['_row'] for combo in auto.values() for l in combo}
     unmatched_l = [l for l in unmatched_l if l['_row'] not in used_rows]
+
+    matched.update(folha_auto)
+    sugestoes = folha_sug + sugestoes
+    unmatched_c = folha_sem + unmatched_c
+    unmatched_l = sorted(unmatched_l + list(folha_pend.values()), key=lambda l: l['_row'])
 
     by_name = {c['filename']: c for c in comprovantes}
     matched   = {f: ls for f, ls in matched.items() if selecionado(by_name[f])}

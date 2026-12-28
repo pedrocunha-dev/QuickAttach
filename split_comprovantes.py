@@ -3,6 +3,7 @@ import fitz
 import json
 import re
 import os
+import shutil
 import unicodedata
 from pathlib import Path
 
@@ -116,10 +117,21 @@ def split_pdf(pdf_path, output_dir, tipo):
     return results
 
 
+def copiar_folha(pdf_path, output_dir, data_lote):
+    """Folha de pagamento: um PDF cobre vários funcionários, então não é dividido."""
+    fitz.open(pdf_path).close()   # falha aqui se o arquivo não for um PDF válido
+    os.makedirs(output_dir, exist_ok=True)
+    filename = f'COMPROVANTE-{data_lote}-FOLHA_DE_PAGAMENTO.pdf'
+    shutil.copyfile(pdf_path, os.path.join(output_dir, filename))
+    print(f"  [01] {filename} (arquivo inteiro, sem divisão)")
+    return [(1, filename)]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--pix', default=None, help='Caminho para o PDF de comprovantes PIX')
     parser.add_argument('--bol', default=None, help='Caminho para o PDF de comprovantes BOL')
+    parser.add_argument('--folha', default=None, help='Caminho para o PDF da folha de pagamento')
     parser.add_argument('--data-lote', default='20042026', help='Data no formato DDMMAAAA')
     parser.add_argument('--data-pasta', default='20260420', help='Data no formato AAAAMMDD')
     args = parser.parse_args()
@@ -132,10 +144,13 @@ def main():
     output = os.path.join(base, 'COMPROVANTES_SEPARADOS', f'COMPROVANTES_SEP_{DATA_PASTA}')
 
     arquivos = {}
-    if args.pix or not args.bol:
+    nenhum = not (args.pix or args.bol or args.folha)
+    if args.pix or nenhum:
         arquivos['PIX'] = args.pix or os.path.join(lote_dir, f'COMPROVANTE {DATA_LOTE} PIX.pdf')
-    if args.bol or not args.pix:
+    if args.bol or nenhum:
         arquivos['BOL'] = args.bol or os.path.join(lote_dir, f'COMPROVANTE {DATA_LOTE} BOL.pdf')
+    if args.folha:
+        arquivos['FOLHA'] = args.folha
 
     # Modalidade de cada arquivo separado (lido por extrair_lancamentos.py).
     # Acumula entre execuções para permitir subir PIX e BOL em momentos diferentes.
@@ -152,7 +167,10 @@ def main():
             print(f"  AVISO: arquivo não encontrado, pulando: {path}")
             continue
         print(f"\n=== {tipo} ({os.path.basename(path)}) ===")
-        results = split_pdf(path, output, tipo)
+        if tipo == 'FOLHA':
+            results = copiar_folha(path, output, DATA_LOTE)
+        else:
+            results = split_pdf(path, output, tipo)
         for _, filename in results:
             modalidades[filename] = tipo
         total += len(results)

@@ -84,7 +84,7 @@ python3 app.py        # Linux
 pythonw app.py        # Windows (no console window)
 
 # Run individual pipeline stages via CLI
-python3 split_comprovantes.py  --pix PATH --bol PATH --data-lote DDMMAAAA --data-pasta AAAAMMDD
+python3 split_comprovantes.py  --pix PATH --bol PATH --folha PATH --data-lote DDMMAAAA --data-pasta AAAAMMDD
 python3 sienge_relatorio.py    --data-inicio DD/MM/AAAA --data-fim DD/MM/AAAA --empresa CD --data-pasta AAAAMMDD
 python3 extrair_lancamentos.py --data-lote DDMMAAAA --data-pasta AAAAMMDD
 python3 sienge_anexar.py       --data-lote DDMMAAAA --data-pasta AAAAMMDD
@@ -191,7 +191,9 @@ Primary match key: `liquido` value. Disambiguation when multiple SIENGE entries 
 
 The exact-value pass does **not** check the credor name: a 1:1 value collision between different credores is matched anyway (and can consume a título that belonged to a combination). See "Melhorias pendentes" below.
 
-**Modalidade** (`--modalidade TODAS|PIX|BOL`): `split_comprovantes.py` records each file's type in `COMPROVANTES_SEP_{AAAAMMDD}/MODALIDADES.json` (merged across runs; content sniffing is the fallback for older batches). Matching always runs on *all* comprovantes of the batch, so títulos paid by another modality are not offered again; only the output (`pairs`, `sugestoes`, `unmatched_comprovantes`) is filtered.
+**Folha de Pagamento** (`--folha PATH`, modalidade `FOLHA`): the PDF is **not split**; it is copied whole to `COMPROVANTE-{DDMMAAAA}-FOLHA_DE_PAGAMENTO.pdf` (no value in the name, so `valor` is `None`). `match_folha()` pairs it only with títulos whose credor contains "Folha de Pagamento": automatic when the título's value appears in the PDF text, otherwise a suggestion for the review dialog. While a folha PDF is in the batch, those títulos are withheld from PIX/BOL matching. One folha PDF per batch (uploading another replaces it). Built without a real sample — the client's payroll PDF layout is unknown.
+
+**Modalidade** (`--modalidade TODAS|PIX|BOL|FOLHA`): `split_comprovantes.py` records each file's type in `COMPROVANTES_SEP_{AAAAMMDD}/MODALIDADES.json` (merged across runs; content sniffing is the fallback for older batches). Matching always runs on *all* comprovantes of the batch, so títulos paid by another modality are not offered again; only the output (`pairs`, `sugestoes`, `unmatched_comprovantes`) is filtered.
 
 JSON output:
 ```json
@@ -211,7 +213,7 @@ JSON output:
 
 ## Melhorias pendentes
 
-**Unreleased (on `master` since 2026-12-28, after v1.2.1):** waiting for the Adicionar button, retries and final summary in `sienge_anexar.py`. Tested only against a simulated SIENGE.
+**Unreleased (on `master` since 2026-12-28, after v1.2.1):** waiting for the Adicionar button, retries and final summary in `sienge_anexar.py` (tested only against a simulated SIENGE); "Folha de Pagamento" modality (tested with synthetic payroll PDFs).
 
 ### Conferir o credor também no cruzamento por valor exato (recomendado em 2026-12-26, não implementado)
 

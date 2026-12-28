@@ -23,8 +23,7 @@ PYTHON = sys.executable
 SCRIPTS = ('split_comprovantes', 'sienge_relatorio', 'extrair_lancamentos', 'sienge_anexar')
 
 _log_q: queue.Queue = queue.Queue()
-_pix_path: str = ''
-_bol_path: str = ''
+_pdf_paths: dict = {}    # tipo ('PIX', 'BOL', 'FOLHA') -> PDF selecionado
 
 # Widget refs (preenchidos por build_ui)
 root: tk.Tk = None
@@ -34,8 +33,7 @@ btn_anexar: ttk.Button = None
 date_entry: ttk.Entry = None
 empresa_entry: ttk.Entry = None
 modalidade_var: tk.StringVar = None
-pix_label: ttk.Label = None
-bol_label: ttk.Label = None
+pdf_labels: dict = {}
 log_text: scrolledtext.ScrolledText = None
 status_var: tk.StringVar = None
 
@@ -245,31 +243,31 @@ def _run_chain(steps: list[list], label: str, on_complete=None) -> None:
 # ---------------------------------------------------------------------------
 
 def select_pdf(tipo: str) -> None:
-    global _pix_path, _bol_path
     path = filedialog.askopenfilename(
-        title=f'Selecionar comprovante {tipo}',
+        title=f'Selecionar comprovante {MODALIDADES[tipo]}',
         filetypes=[('PDF', '*.pdf'), ('Todos os ficheiros', '*.*')],
         initialdir=str(BASE_DIR),
     )
     if not path:
         return
     basename = os.path.basename(path)
-    if tipo == 'PIX':
-        _pix_path = path
-        pix_label.configure(text=basename, foreground='#2c3e50')
-    else:
-        _bol_path = path
-        bol_label.configure(text=basename, foreground='#2c3e50')
+    _pdf_paths[tipo] = path
+    pdf_labels[tipo].configure(text=basename, foreground='#2c3e50')
     # Auto-preenche data a partir do nome do arquivo (DDMMAAAA)
-    m = re.search(r'(\d{8})', basename)
+    m = re.search(r'(?<!\d)(\d{2})(\d{2})(20\d{2})(?!\d)', basename)
     if m:
-        raw = m.group(1)
-        dd, mm, yyyy = raw[:2], raw[2:4], raw[4:]
+        dd, mm, yyyy = m.groups()
+        try:
+            date(int(yyyy), int(mm), int(dd))
+        except ValueError:
+            return   # 8 dígitos que não são uma data
         date_entry.delete(0, 'end')
         date_entry.insert(0, f'{dd}/{mm}/{yyyy}')
 
 
-MODALIDADES = {'TODAS': 'Todas', 'PIX': 'Somente PIX', 'BOL': 'Somente Boletos'}
+MODALIDADES = {'TODAS': 'Todas', 'PIX': 'Somente PIX', 'BOL': 'Somente Boletos',
+               'FOLHA': 'Folha de Pagamento'}
+TIPOS_PDF = ('PIX', 'BOL', 'FOLHA')
 
 
 def _matched_json(data_lote: str, data_pasta: str) -> Path:
@@ -288,20 +286,19 @@ def subir_comprovantes() -> None:
         messagebox.showerror('Data inválida', 'Use o formato DD/MM/AAAA  (ex: 20/04/2026).')
         return
     modalidade = modalidade_var.get()
-    pix = _pix_path if modalidade in ('TODAS', 'PIX') else ''
-    bol = _bol_path if modalidade in ('TODAS', 'BOL') else ''
-    if not pix and not bol:
-        msg = {'TODAS': 'Selecione pelo menos um PDF (PIX ou BOL).',
+    pdfs = {t: _pdf_paths[t] for t in TIPOS_PDF
+            if _pdf_paths.get(t) and modalidade in ('TODAS', t)}
+    if not pdfs:
+        msg = {'TODAS': 'Selecione pelo menos um PDF (PIX, BOL ou FOLHA).',
                'PIX': 'Modalidade "Somente PIX": selecione o PDF de PIX.',
-               'BOL': 'Modalidade "Somente Boletos": selecione o PDF de BOL.'}[modalidade]
+               'BOL': 'Modalidade "Somente Boletos": selecione o PDF de BOL.',
+               'FOLHA': 'Modalidade "Folha de Pagamento": selecione o PDF da folha.'}[modalidade]
         messagebox.showerror('Sem arquivo', msg)
         return
 
     cmd = _script_cmd('split_comprovantes', '--data-lote', data_lote, '--data-pasta', data_pasta)
-    if pix:
-        cmd += ['--pix', pix]
-    if bol:
-        cmd += ['--bol', bol]
+    for tipo, path in pdfs.items():
+        cmd += [f'--{tipo.lower()}', path]
 
     _append_log(f'=== Subir Comprovantes ({MODALIDADES[modalidade]}) — {date_str} ===')
     _run_chain([cmd], 'Subir Comprovantes',
@@ -359,8 +356,8 @@ def revisar_sugestoes(json_path: Path) -> None:
 
     ttk.Label(
         win, padding='12 10 12 4', justify='left', font=('Helvetica', 9), wraplength=780,
-        text='Estes comprovantes batem com a soma de mais de um título, mas precisam de conferência. '
-             'Escolha a combinação correta de cada um, ou "Não associar". '
+        text='Estes comprovantes podem corresponder aos títulos abaixo, mas precisam de conferência. '
+             'Escolha a opção correta de cada um, ou "Não associar". '
              'O comprovante será anexado em todos os títulos escolhidos.',
     ).pack(fill='x')
 
@@ -378,7 +375,8 @@ def revisar_sugestoes(json_path: Path) -> None:
     escolhas = []
     for s in sugestoes:
         box = ttk.LabelFrame(body, padding='8 4',
-                             text=f"{s['comprovante']}  —  {_fmt_valor(s['valor'])}")
+                             text=s['comprovante'] + (
+                                 '' if s['valor'] is None else f"  —  {_fmt_valor(s['valor'])}"))
         box.pack(fill='x', pady=4, padx=2)
         ttk.Label(box, text=s['motivo'], foreground='#c0392b',
                   font=('Helvetica', 9, 'italic')).pack(anchor='w')
@@ -461,12 +459,12 @@ def anexar_comprovantes() -> None:
 
 def build_ui() -> tk.Tk:
     global root, btn_subir, btn_relatorio, btn_anexar
-    global date_entry, empresa_entry, modalidade_var, pix_label, bol_label
+    global date_entry, empresa_entry, modalidade_var
     global log_text, status_var
 
     root = tk.Tk()
     root.title('QuickAttach — Condomínio Solar Sinatra')
-    root.geometry('880x740')
+    root.geometry(f'880x{max(600, min(860, root.winfo_screenheight() - 90))}')
     root.resizable(True, True)
     root.configure(bg='#ecf0f1')
     ico = SCRIPTS_DIR / 'quickattach.ico'
@@ -536,19 +534,16 @@ def build_ui() -> tk.Tk:
         foreground='#c0392b', justify='left', font=('Helvetica', 9),
     ).pack(anchor='w', pady=(0, 10))
 
-    for tipo in ('PIX', 'BOL'):
+    for tipo in TIPOS_PDF:
         row = ttk.Frame(cf)
         row.pack(fill='x', pady=3)
-        ttk.Label(row, text=f'{tipo}:', width=4, font=('Helvetica', 9, 'bold')).pack(side='left')
+        ttk.Label(row, text=f'{tipo}:', width=7, font=('Helvetica', 9, 'bold')).pack(side='left')
         lbl = ttk.Label(row, text='— não selecionado —', foreground='#95a5a6',
                         width=27, anchor='w', font=('Helvetica', 9))
         lbl.pack(side='left', padx=4)
         ttk.Button(row, text='Selecionar…', width=11,
                    command=lambda t=tipo: select_pdf(t)).pack(side='left')
-        if tipo == 'PIX':
-            pix_label = lbl
-        else:
-            bol_label = lbl
+        pdf_labels[tipo] = lbl
 
     btn_subir = ttk.Button(cf, text='Subir Comprovantes', style='Action.TButton',
                            command=subir_comprovantes)
