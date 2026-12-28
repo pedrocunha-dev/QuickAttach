@@ -2,7 +2,7 @@
 ; Gerado pelo workflow .github/workflows/build-windows.yml a partir de dist\QuickAttach\.
 
 #ifndef AppVersion
-  #define AppVersion "1.2.0"
+  #define AppVersion "1.2.1"
 #endif
 
 [Setup]
