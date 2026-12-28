@@ -519,7 +519,7 @@ def build_ui() -> tk.Tk:
     global log_text, status_var
 
     root = tk.Tk()
-    root.title('QuickAttach — Condomínio Solar Sinatra')
+    root.title('QuickAttach')
     root.geometry(f'880x{max(600, min(860, root.winfo_screenheight() - 90))}')
     root.resizable(True, True)
     root.configure(bg='#ecf0f1')

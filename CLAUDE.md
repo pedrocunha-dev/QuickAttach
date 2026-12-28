@@ -98,7 +98,7 @@ When running scripts directly on Windows (not via app.py), launch with `python -
 
 ## Purpose
 
-Automates processing of batch payment receipts (*comprovantes de pagamento*) exported from Santander Internet Banking Empresarial for **Condomínio Fechado Solar Sinatra**:
+Automates processing of batch payment receipts (*comprovantes de pagamento*) exported from Santander Internet Banking Empresarial:
 
 1. Split multi-page PIX + BOL PDFs into individual files with standardized names
 2. Log into SIENGE, generate the "Contas Pagas" report PDF
@@ -229,12 +229,12 @@ JSON output:
 
 The user may implement this depending on how v1.2.0 performs with real batches — ask before doing it.
 
-**Problem:** `match()` in `extrair_lancamentos.py` pairs by `liquido` only. With one comprovante and one SIENGE entry of the same value (and in the positional `_XDE Y` branch), the pair is made even when the names have nothing in common. Found in the synthetic test: `COMPROVANTE-...-300,00-JOAO_PINTOR.pdf` was matched to título 3 (CONCRECON, R$ 300,00), which also broke the CONCRECON combination A+B+C = R$ 1.500,00 from the client's e-mail. Round values (300,00, 500,00…) repeat across credores, and the client's priority is never attaching to the wrong título.
+**Problem:** `match()` in `extrair_lancamentos.py` pairs by `liquido` only. With one comprovante and one SIENGE entry of the same value (and in the positional `_XDE Y` branch), the pair is made even when the names have nothing in common. Found in the synthetic test: `COMPROVANTE-...-300,00-FORNECEDOR_B.pdf` was matched to título 3 (FORNECEDOR_A, R$ 300,00), which also broke the FORNECEDOR_A combination A+B+C = R$ 1.500,00 from the client's e-mail. Round values (300,00, 500,00…) repeat across credores, and the client's priority is never attaching to the wrong título.
 
 **Proposal:**
 - In `match()`, filter `candidates` with `_is_federal(nome_base) or _credor_compativel(nome_base, l['credor'])` before the exact/positional/name-tiebreak branches.
 - Do **not** silently drop value matches that fail the name check: bank receipts use *Nome Fantasia* (BOL) or the PIX recipient name, while SIENGE uses the *razão social*, so legitimate pairs can share no token (e.g. "LOJA X" vs "EMPRESA X SA"). Send them to `sugestoes` with motivo "valor igual, credor com nome diferente", so they're confirmed in the review dialog. Only then let the combination pass consider the remaining títulos.
-- Tests: the JOAO_PINTOR R$ 300,00 vs CONCRECON case must end up as a suggestion (not a pair) and the A+B+C combination must be auto-associated; a Nome Fantasia vs razão social pair must become a suggestion; ordinary matches with a common token must stay automatic.
+- Tests: the FORNECEDOR_B R$ 300,00 vs FORNECEDOR_A case must end up as a suggestion (not a pair) and the A+B+C combination must be auto-associated; a Nome Fantasia vs razão social pair must become a suggestion; ordinary matches with a common token must stay automatic.
 - Check with a real batch how many extra suggestions this creates — if too many, extend `STOPWORDS`/token rules rather than loosening the check.
 
 ## Etapas 4–5: Navegação e upload de comprovantes

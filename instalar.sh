@@ -27,7 +27,7 @@ echo "[3/3] Criando atalho de desktop..."
 
 DESKTOP_CONTENT="[Desktop Entry]
 Name=QuickAttach
-Comment=Anexo de comprovantes no SIENGE — Condomínio Solar Sinatra
+Comment=Anexo de comprovantes no SIENGE
 Exec=$PYTHON $APP_PY
 Path=$SCRIPT_DIR
 Type=Application

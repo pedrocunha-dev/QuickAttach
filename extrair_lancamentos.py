@@ -122,7 +122,7 @@ def parse_comprovantes(directory):
     """Return list of dicts parsed from filenames in COMPROVANTES_SEPARADOS/.
 
     Detects the optional _XDE Y suffix added when multiple pages share the
-    same (valor, nome), e.g. CONCRECON_..._1DE2 and CONCRECON_..._2DE2.
+    same (valor, nome), e.g. FORNECEDOR_..._1DE2 and FORNECEDOR_..._2DE2.
     """
     manifest_path = directory / MODALIDADES_FILE
     try:
