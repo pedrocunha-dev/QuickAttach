@@ -19,6 +19,13 @@ JSON_FILE = (BASE_DIR / 'RELATORIO_CONTAS_PAGAS' / f'RELATORIO_CONTAS_{DATA_PAST
 COMPROVANTES_DIR = BASE_DIR / 'COMPROVANTES_SEPARADOS' / f'COMPROVANTES_SEP_{DATA_PASTA}'
 SIENGE_URL = 'https://escolengenharia.sienge.com.br/sienge/'
 
+ESPERA_ANEXOS = 30       # s até o botão Adicionar aparecer na aba Anexos
+ESPERA_CONFIRMACAO = 15  # s até o arquivo aparecer na lista após Salvar
+TENTATIVAS = 3           # passagens pelo lote (a 2ª e a 3ª só com o que não foi confirmado)
+
+# Resultado de cada par
+OK, INCERTO, FALHA = 'OK', 'INCERTO', 'FALHA'
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -397,42 +404,76 @@ def _already_attached(frame, comprovante_nome):
         return False
 
 
+def _wait_adicionar(page):
+    """Espera a grade de anexos carregar. Retorna (frame, botão) ou (None, None).
+
+    Só aceita o frame da grade (gridAnexos.../saveGridAnexos...): outras abas do cadastro podem ter
+    um botão Adicionar próprio enquanto a aba Anexos ainda carrega.
+    """
+    limite = time.time() + ESPERA_ANEXOS
+    while time.time() < limite:
+        for f in page.frames:
+            try:
+                if f.is_detached() or 'gridane' not in f.url.lower():
+                    continue
+                for sel in ADICIONAR_SELS:
+                    el = f.query_selector(sel)
+                    if el and el.is_visible():
+                        return f, el
+            except Exception:
+                pass  # frame recarregando
+        page.wait_for_timeout(500)
+    return None, None
+
+
+def _wait_attached(page, comprovante_nome):
+    """Espera o arquivo aparecer na lista de anexos depois de Salvar."""
+    limite = time.time() + ESPERA_CONFIRMACAO
+    while True:
+        frame = page.frame(name='iFramePage')
+        if frame and _already_attached(frame, comprovante_nome):
+            return True
+        if time.time() >= limite:
+            return False
+        try:
+            page.wait_for_timeout(500)
+        except Exception:
+            return False  # navegador fechado depois de Salvar: fica INCERTO
+
+
+ADICIONAR_SELS = [
+    'input[value="Adicionar"]',
+    'input[value="ADICIONAR"]',
+    'a:has-text("Adicionar")',
+    'button:has-text("Adicionar")',
+    'input[value="Incluir"]',
+    'a:has-text("Incluir")',
+    'button:has-text("Incluir")',
+]
+
+
 def upload_comprovante(page, frame, lancamento, comprovante_nome):
+    """Anexa o comprovante. Retorna (OK | INCERTO | FALHA, motivo)."""
     file_path = COMPROVANTES_DIR / comprovante_nome
     if not file_path.exists():
         print(f'  ERRO: arquivo não encontrado: {file_path}')
-        return False
+        return FALHA, 'arquivo do comprovante não encontrado'
 
+    # Esperar a grade antes de verificar: com ela vazia, o anexo sairia duplicado
+    grade, adicionar = _wait_adicionar(page)
+    frame = grade or _get_iframe(page) or frame
     time.sleep(1)
 
     if _already_attached(frame, comprovante_nome):
-        print(f'  SKIP: {comprovante_nome} já está anexado em {lancamento}')
-        return True
+        print(f'  OK: {comprovante_nome} já estava anexado em {lancamento}')
+        return OK, ''
 
-    # ── Clicar em ADICIONAR ──────────────────────────────────────────────────
-    adicionar_clicked = False
-    for sel in [
-        'input[value="Adicionar"]',
-        'input[value="ADICIONAR"]',
-        'a:has-text("Adicionar")',
-        'button:has-text("Adicionar")',
-        'input[value="Incluir"]',
-        'a:has-text("Incluir")',
-        'button:has-text("Incluir")',
-    ]:
-        try:
-            el = frame.query_selector(sel)
-            if el and el.is_visible():
-                el.click()
-                print(f'  ADICIONAR clicado: {sel}')
-                adicionar_clicked = True
-                break
-        except Exception:
-            pass
+    if not adicionar:
+        print(f'  ERRO: botão ADICIONAR não apareceu em {ESPERA_ANEXOS}s — lançamento {lancamento}')
+        return FALHA, 'botão Adicionar não apareceu na aba Anexos'
 
-    if not adicionar_clicked:
-        print(f'  ERRO: botão ADICIONAR não encontrado — lançamento {lancamento}')
-        return False
+    adicionar.click()
+    print('  ADICIONAR clicado')
 
     time.sleep(1.5)
     upload_frame = _get_iframe(page) or frame
@@ -468,7 +509,9 @@ def upload_comprovante(page, frame, lancamento, comprovante_nome):
                 file_set = True
         except Exception as e:
             print(f'  ERRO ao definir arquivo: {e}')
-            return False
+    if not file_set:
+        print(f'  ERRO: campo de arquivo não encontrado — lançamento {lancamento}')
+        return FALHA, 'não foi possível selecionar o arquivo'
 
     time.sleep(0.5)
 
@@ -537,18 +580,98 @@ def upload_comprovante(page, frame, lancamento, comprovante_nome):
 
     if not saved:
         print(f'  ERRO: botão Salvar não encontrado — lançamento {lancamento}')
-        return False
+        return FALHA, 'botão Salvar não encontrado'
 
     time.sleep(2)
 
     # ── Verificar resultado ──────────────────────────────────────────────────
-    final_frame = _get_iframe(page) or upload_frame
-    if _already_attached(final_frame, comprovante_nome):
+    if _wait_attached(page, comprovante_nome):
         print(f'  OK: {comprovante_nome} anexado com sucesso em {lancamento}')
-    else:
-        print(f'  AVISO: não foi possível confirmar o anexo de {comprovante_nome} em {lancamento}')
+        return OK, ''
+    print(f'  AVISO: não foi possível confirmar o anexo de {comprovante_nome} em {lancamento}')
+    return INCERTO, 'salvo, mas o arquivo não apareceu na lista de anexos'
 
-    return True
+
+# ---------------------------------------------------------------------------
+# Lote
+# ---------------------------------------------------------------------------
+
+def process_pair(page, pair, recarregar=False):
+    """Processa um par, da busca do título ao anexo. Retorna (resultado, motivo)."""
+    lancamento = pair['lancamento']
+    comprovante = pair['comprovante']
+    try:
+        if recarregar:
+            # goto para a mesma rota não recarrega a SPA; limpa a tela da tentativa anterior
+            page.reload(timeout=60000)
+        frame = navigate_to_titulos(page)
+        print(f'\n[>>>] {comprovante}  ->  lançamento {lancamento}')
+        frame = search_lancamento(page, frame, lancamento)
+        if frame is None:
+            return FALHA, 'não foi possível pesquisar o título'
+        frame = click_editar(page, frame, lancamento)
+        if frame is None:
+            return FALHA, 'botão Editar não encontrado (título não localizado?)'
+        frame = open_anexos_tab(page, frame, lancamento)
+        if frame is None:
+            return FALHA, 'aba Anexos não encontrada'
+        return upload_comprovante(page, frame, lancamento, comprovante)
+    except Exception as e:
+        erro = (str(e).splitlines() or [type(e).__name__])[0]
+        print(f'  ERRO inesperado — lançamento {lancamento}: {erro}')
+        return FALHA, f'erro inesperado: {erro}'
+
+
+def process_batch(page, pairs):
+    """Processa o lote e repete só o que não foi confirmado.
+
+    Um INCERTO é reaberto e conferido antes de anexar de novo; se continuar INCERTO,
+    para por aí, para não acumular cópias do mesmo anexo.
+    """
+    resultados = [(FALHA, 'não processado')] * len(pairs)
+    incertezas = {}
+    fila = list(range(len(pairs)))
+    for tentativa in range(1, TENTATIVAS + 1):
+        if tentativa > 1:
+            print(f'\n=== Tentativa {tentativa}/{TENTATIVAS}: {len(fila)} não confirmado(s) ===')
+        for i in fila:
+            if page.is_closed():
+                print('\nERRO: o navegador foi fechado. Lote interrompido.')
+                return resultados
+            novo = process_pair(page, pairs[i], recarregar=tentativa > 1)
+            # Salvo antes e com falha agora: continua incerto, não "não anexado"
+            if novo[0] == FALHA and resultados[i][0] == INCERTO:
+                continue
+            if novo[0] == INCERTO:
+                incertezas[i] = incertezas.get(i, 0) + 1
+            resultados[i] = novo
+        fila = [i for i in fila if resultados[i][0] != OK and incertezas.get(i, 0) < 2]
+        if not fila:
+            break
+    return resultados
+
+
+def print_summary(pairs, resultados):
+    def grupo(status):
+        return [(p, m) for p, (s, m) in zip(pairs, resultados) if s == status]
+
+    falhas, incertos = grupo(FALHA), grupo(INCERTO)
+    print('\n' + '=' * 70)
+    print(f'[CONCLUÍDO] Confirmados={len(grupo(OK))}  Sem confirmação={len(incertos)}  '
+          f'Não anexados={len(falhas)}  Total={len(pairs)}')
+    for titulo, itens in (
+        ('NÃO ANEXADOS - anexe manualmente no SIENGE:', falhas),
+        ('SEM CONFIRMAÇÃO - confira na aba Anexos do título antes de anexar de novo:', incertos),
+    ):
+        if itens:
+            print(f'\n{titulo}')
+            for p, motivo in itens:
+                print(f"  Título {p['lancamento']}  |  {p['comprovante']}\n      Motivo: {motivo}")
+    if falhas or incertos:
+        print(f'\nOs comprovantes estão em: {COMPROVANTES_DIR}')
+    else:
+        print('Todos os comprovantes foram anexados e confirmados.')
+    print('=' * 70)
 
 
 # ---------------------------------------------------------------------------
@@ -578,43 +701,7 @@ def main():
         page = ctx.new_page()
 
         page = login_sienge(page, login, senha)
-        frame = navigate_to_titulos(page)
-
-        ok = 0
-        skip = 0
-
-        for pair in pairs:
-            lancamento = pair['lancamento']
-            comprovante = pair['comprovante']
-            print(f'\n[>>>] {comprovante}  ->  lançamento {lancamento}')
-
-            frame = search_lancamento(page, frame, lancamento)
-            if frame is None:
-                skip += 1
-                frame = navigate_to_titulos(page)
-                continue
-
-            frame = click_editar(page, frame, lancamento)
-            if frame is None:
-                skip += 1
-                frame = navigate_to_titulos(page)
-                continue
-
-            frame = open_anexos_tab(page, frame, lancamento)
-            if frame is None:
-                skip += 1
-                frame = navigate_to_titulos(page)
-                continue
-
-            if not upload_comprovante(page, frame, lancamento, comprovante):
-                skip += 1
-                frame = navigate_to_titulos(page)
-                continue
-
-            ok += 1
-            frame = navigate_to_titulos(page)
-
-        print(f'\n[CONCLUÍDO] OK={ok}  SKIP={skip}  Total={len(pairs)}')
+        print_summary(pairs, process_batch(page, pairs))
         time.sleep(5)
         browser.close()
 

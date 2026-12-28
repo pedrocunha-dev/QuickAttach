@@ -211,6 +211,8 @@ JSON output:
 
 ## Melhorias pendentes
 
+**Unreleased (on `master` since 2026-12-28, after v1.2.1):** waiting for the Adicionar button, retries and final summary in `sienge_anexar.py`. Tested only against a simulated SIENGE.
+
 ### Conferir o credor também no cruzamento por valor exato (recomendado em 2026-12-26, não implementado)
 
 The user may implement this depending on how v1.2.0 performs with real batches — ask before doing it.
@@ -232,6 +234,8 @@ For each pair in `LANCAMENTOS_MATCHED_{DATA_LOTE}.json`:
 2. Fill "Título" → CONSULTAR → Editar
 3. Wait for iFramePage of Cadastro de Títulos (content-based detection)
 4. Aba Anexos → ADICIONAR → upload in **last row** of grid → SALVAR
+
+**Results and retries:** each pair ends as `OK`, `INCERTO` (saved, but the file never showed up in the grid) or `FALHA`. `process_batch()` goes over the batch once and then repeats only the unconfirmed pairs (`TENTATIVAS` passes in total); an `INCERTO` pair is reopened and checked, re-uploaded only if the file is not in the grid, and dropped after a second `INCERTO` (max. 2 copies). `print_summary()` lists títulos not attached / not confirmed at the end of the log. `_wait_adicionar()` polls the `gridAnexos...` frame for the button and must run **before** `_already_attached()` — checking a grid that is still loading would duplicate the attachment.
 
 **Idempotency:** `_already_attached()` checks whether a file with the same name is already present in the Anexos grid before uploading. Re-running `sienge_anexar.py` on a partially completed batch is safe — already-attached files are skipped.
 
