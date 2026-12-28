@@ -191,7 +191,16 @@ Primary match key: `liquido` value. Disambiguation when multiple SIENGE entries 
 
 The exact-value pass does **not** check the credor name: a 1:1 value collision between different credores is matched anyway (and can consume a título that belonged to a combination). See "Melhorias pendentes" below.
 
-**Folha de Pagamento** (`--folha PATH`, modalidade `FOLHA`): the PDF is **not split**; it is copied whole to `COMPROVANTE-{DDMMAAAA}-FOLHA_DE_PAGAMENTO.pdf` (no value in the name, so `valor` is `None`). `match_folha()` pairs it only with títulos whose credor contains "Folha de Pagamento": automatic when the título's value appears in the PDF text, otherwise a suggestion for the review dialog. While a folha PDF is in the batch, those títulos are withheld from PIX/BOL matching. One folha PDF per batch (uploading another replaces it). Built without a real sample — the client's payroll PDF layout is unknown.
+**Folha de Pagamento** (`--folha PATH [--folha-valor 45000,00]`, modalidade `FOLHA`): the PDF is **not split**; it is copied whole to `COMPROVANTE-{DDMMAAAA}-{VALOR}-FOLHA_DE_PAGAMENTO.pdf`. The bank statement is usually saved via *Print to PDF*, with **no extractable text**, so `detectar_valor_folha()` takes the total from the file name, then from "Valor Total" in the text, and otherwise the app asks for it. One folha per batch (a new upload replaces the old one).
+
+`match_folha()` only considers títulos whose credor contains "Folha de Pagamento" (withheld from PIX/BOL while a folha PDF is in the batch):
+- folha total = título: paired automatically;
+- folha total + a subset of PIX sent to people (recipient has a CPF, `_pix_pessoa_fisica`) that have no título = título: **always a suggestion**, never automatic, because the PIX may be unrelated. "All free PIX together" is listed first;
+- otherwise: suggestion with the folha alone.
+
+Suggestions carry `extras` (parallel to `opcoes`): the PIX that complete each option. On approval the folha and every PIX are attached to the título.
+
+This repository is public: never put real client data (names, amounts, títulos, PDFs) in code, docs or commit messages.
 
 **Modalidade** (`--modalidade TODAS|PIX|BOL|FOLHA`): `split_comprovantes.py` records each file's type in `COMPROVANTES_SEP_{AAAAMMDD}/MODALIDADES.json` (merged across runs; content sniffing is the fallback for older batches). Matching always runs on *all* comprovantes of the batch, so títulos paid by another modality are not offered again; only the output (`pairs`, `sugestoes`, `unmatched_comprovantes`) is filtered.
 
@@ -201,7 +210,8 @@ JSON output:
   "modalidade": "TODAS",
   "pairs": [{"comprovante": "COMPROVANTE-....pdf", "lancamento": "71416"}],
   "sugestoes": [{"comprovante": "...", "valor": 250.5, "motivo": "...",
-                 "opcoes": [[{"lancamento": "5", "credor": "...", "liquido": 100.25}, ...]]}],
+                 "opcoes": [[{"lancamento": "5", "credor": "...", "liquido": 100.25}, ...]],
+                 "extras": [[{"comprovante": "COMPROVANTE-....pdf", "valor": 10.5}, ...]]}],
   "unmatched_comprovantes": [],
   "unmatched_lancamentos": [{"lancamento": "71416", "credor": "...", "liquido": 4125.0}]
 }
@@ -213,7 +223,7 @@ JSON output:
 
 ## Melhorias pendentes
 
-**Unreleased (on `master` since 2026-12-28, after v1.2.1):** waiting for the Adicionar button, retries and final summary in `sienge_anexar.py` (tested only against a simulated SIENGE); "Folha de Pagamento" modality (tested with synthetic payroll PDFs).
+**Unreleased (on `master` since 2026-12-28, after v1.2.1):** waiting for the Adicionar button, retries and final summary in `sienge_anexar.py` (tested only against a simulated SIENGE); "Folha de Pagamento" modality with PIX composition (upload not tested).
 
 ### Conferir o credor também no cruzamento por valor exato (recomendado em 2026-12-26, não implementado)
 

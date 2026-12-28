@@ -21,7 +21,7 @@ MODALIDADES_FILE = 'MODALIDADES.json'   # gravado por split_comprovantes.py
 # Favorecidos de retenções federais: o credor do título pode ser outro
 FAVORECIDOS_FEDERAIS = ('MINISTERIO_DA_FAZENDA', 'MINISTERIO_DA_PREVIDENCIA', 'RECEITA_FEDERAL')
 
-# PDF da folha (gravado inteiro por split_comprovantes.py, sem valor no nome) e
+# PDF da folha (gravado inteiro por split_comprovantes.py; valor no nome é opcional) e
 # trecho do credor que identifica os títulos de folha no SIENGE
 FOLHA_NOME = 'FOLHA_DE_PAGAMENTO'
 FOLHA_CREDOR = 'FOLHA_DE_PAG'
@@ -93,6 +93,19 @@ def _modalidade_por_conteudo(path):
     return None
 
 
+def _pix_pessoa_fisica(path):
+    """True quando o recebedor do PIX tem CPF (e não CNPJ)."""
+    try:
+        with pdfplumber.open(path) as pdf:
+            text = pdf.pages[0].extract_text() or ''
+    except Exception:
+        return False
+    m = re.search(r'Dados do recebedor(.*?)Dados do pagador', text, re.DOTALL)
+    if not m or re.search(r'/\d{4}-\d{2}', m.group(1)):
+        return False
+    return bool(re.search(r'[\d*]{3}\.[\d*]{3}\.[\d*]{3}-[\d*]{2}', m.group(1)))
+
+
 def _valores_no_pdf(path):
     """Todos os valores monetários do texto do PDF, em centavos (vazio se for imagem)."""
     try:
@@ -118,12 +131,13 @@ def parse_comprovantes(directory):
         modalidades = {}
     comprovantes = []
     for f in sorted(directory.glob('COMPROVANTE-*.pdf')):
-        m = re.fullmatch(rf'COMPROVANTE-(\d{{8}})-{FOLHA_NOME}\.pdf', f.name)
+        m = re.fullmatch(rf'COMPROVANTE-(\d{{8}})-(?:([\d,]+)-)?{FOLHA_NOME}\.pdf', f.name)
         if m:
+            valor = float(m.group(2).replace(',', '.')) if m.group(2) else None
             comprovantes.append({
-                'filename': f.name, 'data': m.group(1), 'valor': None,
+                'filename': f.name, 'data': m.group(1), 'valor': valor,
                 'nome': FOLHA_NOME, 'nome_base': FOLHA_NOME, 'idx': 1, 'total': 1,
-                'modalidade': 'FOLHA', 'valores_pdf': _valores_no_pdf(f),
+                'modalidade': 'FOLHA', 'valores_pdf': _valores_no_pdf(f) if valor is None else set(),
             })
             continue
         m = re.match(r'COMPROVANTE-(\d{8})-([\d,]+)-(.+)\.pdf', f.name)
@@ -245,8 +259,8 @@ def _cents(v):
     return int(round(v * 100))
 
 
-def _find_combinations(target, candidates):
-    """Combinações de 2+ lançamentos cuja soma de líquido é exatamente target.
+def _find_combinations(target, candidates, minimo=2):
+    """Combinações de `minimo`+ lançamentos cuja soma de líquido é exatamente target.
 
     Retorna (lista de combinações, busca_completa). Cada combinação é uma lista
     de lançamentos em ordem do relatório.
@@ -265,7 +279,7 @@ def _find_combinations(target, candidates):
     def dfs(start, remaining):
         nonlocal steps, complete
         if remaining == 0:
-            if len(chosen) >= 2:
+            if len(chosen) >= minimo:
                 solutions.append(sorted((items[i] for i in chosen), key=lambda l: l['_row']))
             return
         for i in range(start, len(values)):
@@ -287,31 +301,66 @@ def _find_combinations(target, candidates):
     return solutions, complete
 
 
-def match_folha(folhas, lancamentos):
+def match_folha(folhas, titulos, pix_livres):
     """PDF da folha x títulos com credor "Folha de Pagamento".
 
-    Associa automaticamente só os títulos cujo valor aparece no PDF. Se nenhum
-    aparecer, os títulos de folha viram sugestão para conferência no app.
+    - total da folha = valor do título: associa automaticamente;
+    - total da folha + PIX a pessoas físicas ainda sem título = valor do título:
+      sugestão, sempre confirmada pelo usuário (os PIX podem não ser salários);
+    - demais casos: sugestão só com a folha.
 
+    Cada sugestão traz 'extras': os PIX que completam cada opção (mesma ordem de 'opcoes').
     Retorna (auto: {filename: [lançamentos]}, sugestoes, sem_match).
     """
-    titulos = [l for l in lancamentos if FOLHA_CREDOR in _sanitize(l['credor'])]
     auto, sugestoes, sem_match = {}, [], []
     for c in folhas:
         if not titulos:
             sem_match.append(c)
             continue
-        achados = [l for l in titulos if _cents(l['liquido']) in c['valores_pdf']]
-        if achados:
+        total = None if c['valor'] is None else _cents(c['valor'])
+        if total is None:
+            achados = [l for l in titulos if _cents(l['liquido']) in c['valores_pdf']]
+        else:
+            achados = [l for l in titulos if _cents(l['liquido']) == total]
+        if achados and (total is None or len(achados) == 1):
             auto[c['filename']] = achados
             continue
-        opcoes = [[l] for l in titulos]
-        motivo = 'valor do título não encontrado no PDF da folha'
-        if len(titulos) > 1:
-            opcoes.insert(0, titulos)
-            if sum(_cents(l['liquido']) for l in titulos) in c['valores_pdf']:
-                motivo = 'o PDF traz a soma dos títulos de folha (opção 1)'
-        sugestoes.append({'comprovante': c, 'opcoes': opcoes, 'motivo': motivo})
+
+        opcoes, extras, motivos = [], [], []
+        if total is not None and not achados:
+            if len(titulos) > 1 and sum(_cents(l['liquido']) for l in titulos) == total:
+                opcoes.append(titulos)
+                extras.append([])
+                motivos.append('a folha é igual à soma dos títulos de folha')
+            itens = [{'liquido': p['valor'], '_row': i, 'pix': p} for i, p in enumerate(pix_livres)]
+            for l in titulos:
+                falta = _cents(l['liquido']) - total
+                if falta <= 0:
+                    continue
+                combos, completa = _find_combinations(falta / 100, itens, minimo=1)
+                # Todos os PIX livres juntos é a hipótese mais provável: vem primeiro
+                if itens and sum(_cents(i['liquido']) for i in itens) == falta:
+                    combos = [itens] + [k for k in combos if len(k) != len(itens)]
+                combos = combos[:MAX_SOLUCOES]
+                for combo in combos:
+                    opcoes.append([l])
+                    extras.append([i['pix'] for i in combo])
+                if combos:
+                    motivos.append(f"folha + PIX a pessoas físicas = título {l['lancamento']}; "
+                                   'confirme se os PIX são salários')
+                if len(combos) >= MAX_SOLUCOES or not completa:
+                    motivos.append('podem existir outras combinações')
+        if not opcoes:
+            opcoes = [[l] for l in (achados or titulos)]
+            extras = [[] for _ in opcoes]
+            if achados:
+                motivos = ['mais de um título com o valor da folha']
+            elif total is None:
+                motivos = ['valor total da folha não informado']
+            else:
+                motivos = ['o valor da folha não bate com o título, nem somando os PIX sem título']
+        sugestoes.append({'comprovante': c, 'opcoes': opcoes, 'extras': extras,
+                          'motivo': '; '.join(motivos)})
     return auto, sugestoes, sem_match
 
 
@@ -425,6 +474,8 @@ def print_report(matched, unmatched_c, unmatched_l, auto=None, sugestoes=None):
             for n, opcao in enumerate(s['opcoes'], 1):
                 desc = ' + '.join(f"{l['lancamento']} ({fmt_valor(l['liquido'])})" for l in opcao)
                 print(f"    opção {n}: {desc}")
+                for p in (s['extras'][n - 1] if s.get('extras') else []):
+                    print(f"        + {p['filename']}")
 
     if unmatched_c:
         print(f"\n{'='*70}")
@@ -499,15 +550,15 @@ def main():
         if sem_modalidade:
             print(f"    AVISO: modalidade não identificada (ignorados): {', '.join(sem_modalidade)}")
 
-    folhas = [c for c in comprovantes if c['modalidade'] == 'FOLHA']
-    folha_auto, folha_sug, folha_sem = match_folha(folhas, lancamentos)
     # Com o PDF da folha no lote, os títulos de folha não são oferecidos a PIX/BOL
-    folha_rows = {l['_row'] for ls in folha_auto.values() for l in ls}
-    folha_pend = {l['_row']: l for s in folha_sug for o in s['opcoes'] for l in o}
+    folhas = [c for c in comprovantes if c['modalidade'] == 'FOLHA']
+    titulos_folha = [l for l in lancamentos
+                     if folhas and FOLHA_CREDOR in _sanitize(l['credor'])]
+    folha_ids = {l['_row'] for l in titulos_folha}
 
     print("[3] Cruzando por valor líquido...")
     matched, unmatched_c, unmatched_l = match(
-        [l for l in lancamentos if l['_row'] not in folha_rows and l['_row'] not in folha_pend],
+        [l for l in lancamentos if l['_row'] not in folha_ids],
         [c for c in comprovantes if c['modalidade'] != 'FOLHA'])
 
     print("[4] Procurando combinações de títulos para comprovantes sem match...")
@@ -515,16 +566,28 @@ def main():
     used_rows = {l['_row'] for combo in auto.values() for l in combo}
     unmatched_l = [l for l in unmatched_l if l['_row'] not in used_rows]
 
-    matched.update(folha_auto)
-    sugestoes = folha_sug + sugestoes
-    unmatched_c = folha_sem + unmatched_c
-    unmatched_l = sorted(unmatched_l + list(folha_pend.values()), key=lambda l: l['_row'])
+    if folhas:
+        # PIX a pessoas físicas que não foram associados automaticamente a outro título
+        associados = set(matched) | set(auto)
+        pix_livres = [c for c in comprovantes
+                      if c['modalidade'] == 'PIX' and c['filename'] not in associados
+                      and _pix_pessoa_fisica(comprovantes_dir / c['filename'])]
+        print(f"[5] Folha de pagamento: {len(pix_livres)} PIX a pessoas físicas sem título...")
+        folha_auto, folha_sug, folha_sem = match_folha(folhas, titulos_folha, pix_livres)
+        matched.update(folha_auto)
+        sugestoes = folha_sug + sugestoes
+        unmatched_c = folha_sem + unmatched_c
+        usados = {l['_row'] for ls in folha_auto.values() for l in ls}
+        unmatched_l = sorted(unmatched_l + [l for l in titulos_folha if l['_row'] not in usados],
+                             key=lambda l: l['_row'])
 
     by_name = {c['filename']: c for c in comprovantes}
     matched   = {f: ls for f, ls in matched.items() if selecionado(by_name[f])}
     auto      = {f: ls for f, ls in auto.items() if selecionado(by_name[f])}
     sugestoes = [s for s in sugestoes if selecionado(s['comprovante'])]
-    unmatched_c = [c for c in unmatched_c if selecionado(c)]
+    em_sugestao = {p['filename'] for s in sugestoes for e in s.get('extras', []) for p in e}
+    unmatched_c = [c for c in unmatched_c
+                   if selecionado(c) and c['filename'] not in em_sugestao]
 
     print_report(matched, unmatched_c, unmatched_l, auto, sugestoes)
     if modalidade != 'TODAS':
@@ -549,6 +612,9 @@ def main():
                 'valor': s['comprovante']['valor'],
                 'motivo': s['motivo'],
                 'opcoes': [[lanc_json(l) for l in opcao] for opcao in s['opcoes']],
+                # comprovantes que completam cada opção (folha + PIX)
+                'extras': [[{'comprovante': p['filename'], 'valor': p['valor']} for p in e]
+                           for e in s.get('extras', [[] for _ in s['opcoes']])],
             }
             for s in sugestoes
         ],
@@ -556,7 +622,7 @@ def main():
         'unmatched_lancamentos': [lanc_json(l) for l in unmatched_l],
     }
     output_json.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
-    print(f"\n[5] Resultado salvo em: {output_json.name}")
+    print(f"\n[6] Resultado salvo em: {output_json.name}")
 
     return result
 

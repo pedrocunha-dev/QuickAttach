@@ -19,3 +19,7 @@ RELATORIO_CONTAS_PAGAS/
 build/
 dist/
 *.spec
+
+# Comprovantes reais usados em testes (repositorio publico)
+*.pdf
+NOVO ERRO/

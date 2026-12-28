@@ -34,6 +34,7 @@ date_entry: ttk.Entry = None
 empresa_entry: ttk.Entry = None
 modalidade_var: tk.StringVar = None
 pdf_labels: dict = {}
+_folha_valor: str = ''   # total da folha, ex: '45000,00'
 log_text: scrolledtext.ScrolledText = None
 status_var: tk.StringVar = None
 
@@ -242,7 +243,27 @@ def _run_chain(steps: list[list], label: str, on_complete=None) -> None:
 # Acções dos botões
 # ---------------------------------------------------------------------------
 
+def _obter_valor_folha(path: str) -> str:
+    """Total da folha pelo nome/texto do PDF; se não achar, pergunta ao usuário."""
+    from split_comprovantes import detectar_valor_folha
+    valor = detectar_valor_folha(path)
+    aviso = ''
+    while not valor:
+        resp = simpledialog.askstring(
+            'Valor total da folha',
+            f'{aviso}Informe o "Valor Total" que aparece no comprovante da folha\n'
+            '(ex: 45.000,00). Ele é usado para encontrar o título no SIENGE.', parent=root)
+        if not resp:
+            return ''
+        m = re.fullmatch(r'(?:R\$)?\s*(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{2}))?', resp.strip())
+        if m:
+            valor = f"{m.group(1).replace('.', '')},{m.group(2) or '00'}"
+        aviso = 'Valor inválido.\n\n'
+    return valor
+
+
 def select_pdf(tipo: str) -> None:
+    global _folha_valor
     path = filedialog.askopenfilename(
         title=f'Selecionar comprovante {MODALIDADES[tipo]}',
         filetypes=[('PDF', '*.pdf'), ('Todos os ficheiros', '*.*')],
@@ -252,7 +273,12 @@ def select_pdf(tipo: str) -> None:
         return
     basename = os.path.basename(path)
     _pdf_paths[tipo] = path
-    pdf_labels[tipo].configure(text=basename, foreground='#2c3e50')
+    texto = basename
+    if tipo == 'FOLHA':
+        _folha_valor = _obter_valor_folha(path)
+        if _folha_valor:
+            texto = f"{_fmt_valor(float(_folha_valor.replace(',', '.')))} - {basename}"
+    pdf_labels[tipo].configure(text=texto, foreground='#2c3e50')
     # Auto-preenche data a partir do nome do arquivo (DDMMAAAA)
     m = re.search(r'(?<!\d)(\d{2})(\d{2})(20\d{2})(?!\d)', basename)
     if m:
@@ -299,6 +325,8 @@ def subir_comprovantes() -> None:
     cmd = _script_cmd('split_comprovantes', '--data-lote', data_lote, '--data-pasta', data_pasta)
     for tipo, path in pdfs.items():
         cmd += [f'--{tipo.lower()}', path]
+    if 'FOLHA' in pdfs and _folha_valor:
+        cmd += ['--folha-valor', _folha_valor]
 
     _append_log(f'=== Subir Comprovantes ({MODALIDADES[modalidade]}) — {date_str} ===')
     _run_chain([cmd], 'Subir Comprovantes',
@@ -337,6 +365,16 @@ def emitir_relatorio() -> None:
     _run_chain([cmd_rel, cmd_ext], 'Emitir Relatório', on_complete=_done)
 
 
+def _extras(sugestao: dict, n: int) -> list:
+    """Comprovantes que completam a opção n (folha + PIX); vazio nas demais sugestões."""
+    extras = sugestao.get('extras') or []
+    return extras[n] if n < len(extras) else []
+
+
+def _nome_comprovante(filename: str) -> str:
+    return filename.removesuffix('.pdf').split('-', 3)[-1].replace('_', ' ')
+
+
 def revisar_sugestoes(json_path: Path) -> None:
     """Mostra as combinações sugeridas e grava no JSON só as confirmadas."""
     try:
@@ -358,7 +396,7 @@ def revisar_sugestoes(json_path: Path) -> None:
         win, padding='12 10 12 4', justify='left', font=('Helvetica', 9), wraplength=780,
         text='Estes comprovantes podem corresponder aos títulos abaixo, mas precisam de conferência. '
              'Escolha a opção correta de cada um, ou "Não associar". '
-             'O comprovante será anexado em todos os títulos escolhidos.',
+             'Cada comprovante da opção será anexado em todos os títulos dela.',
     ).pack(fill='x')
 
     outer = ttk.Frame(win)
@@ -384,17 +422,32 @@ def revisar_sugestoes(json_path: Path) -> None:
         for n, opcao in enumerate(s['opcoes']):
             linhas = '\n'.join(f"      título {l['lancamento']}  {_fmt_valor(l['liquido']):>14}   {l['credor']}"
                                for l in opcao)
+            extras = _extras(s, n)
+            if extras:
+                linhas += f"\n      =  {_fmt_valor(s['valor']):>14}   folha de pagamento"
+                linhas += ''.join(f"\n      + {_fmt_valor(p['valor']):>14}   PIX {_nome_comprovante(p['comprovante'])}"
+                                  for p in extras)
             ttk.Radiobutton(box, variable=var, value=n,
                             text=f'Opção {n + 1}:\n{linhas}').pack(anchor='w', pady=2)
         ttk.Radiobutton(box, variable=var, value=-1, text='Não associar').pack(anchor='w', pady=2)
         escolhas.append(var)
 
     def confirmar() -> None:
-        usados, novos, confirmados = {}, [], []
+        usados, comps_usados, novos = {}, {}, []
+        n_conf = 0
         for s, var in zip(sugestoes, escolhas):
             n = var.get()
             if n < 0:
                 continue
+            comps = [s['comprovante']] + [p['comprovante'] for p in _extras(s, n)]
+            for c in comps:
+                if c in comps_usados:
+                    messagebox.showerror(
+                        'Comprovante repetido',
+                        f"O comprovante {c} foi escolhido em duas sugestões:\n"
+                        f"{comps_usados[c]}\n{s['comprovante']}", parent=win)
+                    return
+                comps_usados[c] = s['comprovante']
             for l in s['opcoes'][n]:
                 dono = usados.get(l['lancamento'])
                 if dono == s['comprovante']:
@@ -406,17 +459,20 @@ def revisar_sugestoes(json_path: Path) -> None:
                         f"{usados[l['lancamento']]}\n{s['comprovante']}", parent=win)
                     return
                 usados[l['lancamento']] = s['comprovante']
-                novos.append({'comprovante': s['comprovante'], 'lancamento': l['lancamento']})
-            confirmados.append(s['comprovante'])
+                novos += [{'comprovante': c, 'lancamento': l['lancamento']} for c in comps]
+            n_conf += 1
 
         data['pairs'].extend(novos)
-        data['unmatched_comprovantes'] = data.get('unmatched_comprovantes', []) + [
-            s['comprovante'] for s in sugestoes if s['comprovante'] not in confirmados]
+        sugeridos = [c for s in sugestoes for c in
+                     [s['comprovante']] + [p['comprovante'] for e in s.get('extras', []) for p in e]]
+        data['unmatched_comprovantes'] = [
+            c for c in dict.fromkeys(data.get('unmatched_comprovantes', []) + sugeridos)
+            if c not in comps_usados]
         data['sugestoes'] = []
         data['unmatched_lancamentos'] = [l for l in data.get('unmatched_lancamentos', [])
                                          if l['lancamento'] not in usados]
         json_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
-        _append_log(f'\nConferência: {len(confirmados)} de {len(sugestoes)} sugestões confirmadas '
+        _append_log(f'\nConferência: {n_conf} de {len(sugestoes)} sugestões confirmadas '
                     f'({len(novos)} pares adicionados).')
         for p in novos:
             _append_log(f"  {p['comprovante']} -> {p['lancamento']}")

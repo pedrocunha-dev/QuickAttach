@@ -117,11 +117,35 @@ def split_pdf(pdf_path, output_dir, tipo):
     return results
 
 
-def copiar_folha(pdf_path, output_dir, data_lote):
+def detectar_valor_folha(pdf_path):
+    """Total da folha como '45000,00', pelo nome do arquivo ou pelo texto; None se não achar.
+
+    O extrato do Santander costuma vir de "Imprimir em PDF", sem texto extraível.
+    """
+    valor = r'(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+),(\d{2})(?!\d)'
+    m = re.search(valor, os.path.basename(pdf_path))
+    if not m:
+        try:
+            with fitz.open(pdf_path) as doc:
+                text = '\n'.join(page.get_text() for page in doc)
+        except Exception:
+            return None
+        m = re.search(r'Valor\s+Total:?\s*R\$\s*' + valor, text, re.IGNORECASE)
+    return f"{m.group(1).replace('.', '')},{m.group(2)}" if m else None
+
+
+def copiar_folha(pdf_path, output_dir, data_lote, valor=None):
     """Folha de pagamento: um PDF cobre vários funcionários, então não é dividido."""
     fitz.open(pdf_path).close()   # falha aqui se o arquivo não for um PDF válido
     os.makedirs(output_dir, exist_ok=True)
-    filename = f'COMPROVANTE-{data_lote}-FOLHA_DE_PAGAMENTO.pdf'
+    # Uma folha por lote: a nova substitui a anterior (o valor no nome pode ter mudado)
+    for antigo in os.listdir(output_dir):
+        if re.fullmatch(r'COMPROVANTE-\d{8}-([\d,]+-)?FOLHA_DE_PAGAMENTO\.pdf', antigo):
+            os.remove(os.path.join(output_dir, antigo))
+    valor = valor or detectar_valor_folha(pdf_path)
+    if not valor:
+        print('  AVISO: valor total da folha nao identificado.')
+    filename = f"COMPROVANTE-{data_lote}-{valor + '-' if valor else ''}FOLHA_DE_PAGAMENTO.pdf"
     shutil.copyfile(pdf_path, os.path.join(output_dir, filename))
     print(f"  [01] {filename} (arquivo inteiro, sem divisão)")
     return [(1, filename)]
@@ -132,6 +156,7 @@ def main():
     parser.add_argument('--pix', default=None, help='Caminho para o PDF de comprovantes PIX')
     parser.add_argument('--bol', default=None, help='Caminho para o PDF de comprovantes BOL')
     parser.add_argument('--folha', default=None, help='Caminho para o PDF da folha de pagamento')
+    parser.add_argument('--folha-valor', default=None, help='Valor total da folha (ex: 45000,00)')
     parser.add_argument('--data-lote', default='20042026', help='Data no formato DDMMAAAA')
     parser.add_argument('--data-pasta', default='20260420', help='Data no formato AAAAMMDD')
     args = parser.parse_args()
@@ -168,7 +193,7 @@ def main():
             continue
         print(f"\n=== {tipo} ({os.path.basename(path)}) ===")
         if tipo == 'FOLHA':
-            results = copiar_folha(path, output, DATA_LOTE)
+            results = copiar_folha(path, output, DATA_LOTE, args.folha_valor)
         else:
             results = split_pdf(path, output, tipo)
         for _, filename in results:
