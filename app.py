@@ -15,7 +15,7 @@ from datetime import date
 from pathlib import Path
 from tkinter import filedialog, messagebox, scrolledtext, simpledialog, ttk
 
-APP_VERSION = '1.2.1'
+APP_VERSION = '1.3.0'
 FROZEN      = getattr(sys, 'frozen', False)  # True quando empacotado (QuickAttach.exe)
 SCRIPTS_DIR = Path(getattr(sys, '_MEIPASS', Path(__file__).parent))  # onde estão os .py
 BASE_DIR    = Path.home() / 'QuickAttach'   # pasta de dados do usuário

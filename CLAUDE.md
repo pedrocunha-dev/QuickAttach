@@ -74,7 +74,7 @@ Publishing creates a **public** GitHub Release — only do it when the user asks
    - Permanent link, always the newest release: `https://github.com/pedrocunha-dev/QuickAttach/releases/latest/download/QuickAttach-Setup.exe`
 6. Remind the user: the installer is not code-signed, so Windows SmartScreen may warn ("More info" -> "Run anyway"). Installing over an older version keeps the client's data and credentials in `%USERPROFILE%\QuickAttach`.
 
-Published: v1.1.0 (2026-12-26, SIENGE "Título" field fix + Windows app), v1.2.0 (2026-12-26, title combinations, federal retentions, review dialog, modality selection), v1.2.1 (2026-12-28, frozen page at the FIN menu, repeated título in the review dialog).
+Published: v1.1.0 (2026-12-26, SIENGE "Título" field fix + Windows app), v1.2.0 (2026-12-26, title combinations, federal retentions, review dialog, modality selection), v1.2.1 (2026-12-28, frozen page at the FIN menu, repeated título in the review dialog), v1.3.0 (2026-12-28, Folha de Pagamento, municipal retentions, upload retries and final summary, no more wrong first report).
 
 ## Running
 
@@ -223,7 +223,7 @@ JSON output:
 
 ## Melhorias pendentes
 
-**Unreleased (on `master` since 2026-12-28, after v1.2.1):** waiting for the Adicionar button, retries and final summary in `sienge_anexar.py` (tested only against a simulated SIENGE); "Folha de Pagamento" modality with PIX composition (upload not tested); removal of the wrong report opened before the correct one (tested on the real SIENGE); municipal retention combinations (synthetic tests).
+**Not yet verified on the real SIENGE (released in v1.3.0):** waiting for the Adicionar button, retries and final summary in `sienge_anexar.py` (simulated SIENGE only); upload of the folha PDF; municipal combinations (synthetic data only).
 
 ### Conferir o credor também no cruzamento por valor exato (recomendado em 2026-12-26, não implementado)
 
