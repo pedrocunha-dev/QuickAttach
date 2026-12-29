@@ -32,19 +32,19 @@ def _preencher(page, frame, inicio, fim, empresa):
         if nome:
             break
     else:
-        raise SystemExit(f'ERRO: o SIENGE nao carregou a empresa {empresa}. '
+        raise SystemExit(f'ERRO: o SIENGE não carregou a empresa {empresa}. '
                          'Confira o codigo da empresa e tente novamente.')
     print(f'  Empresa: {empresa} - {nome}')
     for campo_id, valor in (('dtEmissaoInicio', inicio), ('dtEmissaoFim', fim)):   # = Vencimento
         if frame.evaluate(_JS_PREENCHER, [campo_id, valor]) != valor:
-            raise SystemExit('ERRO: o SIENGE nao aceitou o periodo informado.')
+            raise SystemExit('ERRO: o SIENGE não aceitou o período informado.')
     frame.select_option('#flOrdenacao', 'V')
     print(f'  Vencimento: {inicio} a {fim}')
 
 
 def emitir(ctx, page, inicio, fim, empresa):
     """Emite, confere e guarda o relatório. Retorna (pasta, dados) como gravar_titulos()."""
-    print('Emitindo o relatorio Contas a Pagar...')
+    print('Emitindo o relatório Contas a Pagar...')
     frame = comum.abrir_moldura(page)
     frame.goto(FORMULARIO, timeout=60000)
     frame.wait_for_selector('input[value="Visualizar"]', timeout=60000)
@@ -57,8 +57,8 @@ def emitir(ctx, page, inicio, fim, empresa):
             frame.click('input[value="Visualizar"]')
     except PWTimeout:
         if 'Não há registros' in frame.inner_text('body'):
-            raise SystemExit(f'ERRO: o SIENGE nao encontrou titulos com vencimento de {inicio} a {fim}.')
-        raise SystemExit('ERRO: o SIENGE nao abriu o relatorio. Tente novamente.')
+            raise SystemExit(f'ERRO: o SIENGE não encontrou títulos com vencimento de {inicio} a {fim}.')
+        raise SystemExit('ERRO: o SIENGE não abriu o relatório. Tente novamente.')
     aba = info.value
     for _ in range(240):   # períodos longos demoram
         if urls:
@@ -68,7 +68,7 @@ def emitir(ctx, page, inicio, fim, empresa):
             urls.append(urljoin(comum.SIENGE_URL, m.group(1)))
         page.wait_for_timeout(500)
     if not urls:
-        raise SystemExit('ERRO: o SIENGE demorou demais para gerar o relatorio. Tente novamente.')
+        raise SystemExit('ERRO: o SIENGE demorou demais para gerar o relatório. Tente novamente.')
 
     for _ in range(20):
         page.wait_for_timeout(1500)   # o relatório ainda está sendo montado
@@ -76,7 +76,7 @@ def emitir(ctx, page, inicio, fim, empresa):
         if conteudo[:4] == b'%PDF':
             break
     else:
-        raise SystemExit('ERRO: o SIENGE nao entregou o relatorio em PDF. Tente novamente.')
+        raise SystemExit('ERRO: o SIENGE não entregou o relatório em PDF. Tente novamente.')
     aba.close()
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -98,7 +98,7 @@ def main():
         page = comum.login_sienge(ctx.new_page(), *comum.read_credentials())
         pasta, dados = emitir(ctx, page, args.data_inicio, args.data_fim, args.empresa)
         browser.close()
-    print(f"{len(dados['titulos'])} titulos no periodo")
+    print(f"{len(dados['titulos'])} títulos no período")
     print(f'PASTA={pasta}')
 
 

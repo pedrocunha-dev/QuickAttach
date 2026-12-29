@@ -50,7 +50,7 @@ def ler_relatorio(pdf_path):
     try:
         pdf = pdfplumber.open(pdf_path)
     except Exception as e:
-        raise SystemExit(f'ERRO: nao foi possivel abrir o relatorio ({type(e).__name__}).')
+        raise SystemExit(f'ERRO: não foi possível abrir o relatório ({type(e).__name__}).')
     with pdf:
         for page in pdf.pages:
             for table in page.extract_tables():
@@ -81,14 +81,14 @@ def ler_relatorio(pdf_path):
                         dados['titulos'][-1]['obs'] = cel[0][4:].strip()
 
     if not dados['inicio'] or not dados['titulos']:
-        raise SystemExit('ERRO: este PDF nao parece ser o relatorio "Contas a Pagar" do SIENGE, '
-                         'ou nao ha titulos no periodo.')
+        raise SystemExit('ERRO: este PDF não parece ser o relatório "Contas a Pagar" do SIENGE, '
+                         'ou não há títulos no período.')
     # Sem esta conferência um título que mudou de layout sumiria sem ninguém perceber
     soma = sum(round(t['valor'] * 100) for t in dados['titulos'])
     if total_empresas is None or soma != total_empresas:
         raise SystemExit(
-            'ERRO: a soma dos titulos lidos nao bate com o "Total da empresa" do relatorio '
-            f"(lido {soma / 100:.2f}, relatorio {(total_empresas or 0) / 100:.2f}). "
+            'ERRO: a soma dos títulos lidos não bate com o "Total da empresa" do relatório '
+            f"(lido {soma / 100:.2f}, relatório {(total_empresas or 0) / 100:.2f}). "
             'Nenhum documento foi baixado.')
     return dados
 
@@ -101,7 +101,7 @@ def gravar_titulos(pdf_path, esperado=None):
     dados = ler_relatorio(pdf_path)
     if esperado and (dados['inicio'], dados['fim'],
                      dados['empresa'].split(' ')[0]) != tuple(esperado):
-        raise SystemExit('ERRO: o SIENGE devolveu o relatorio de outra consulta '
+        raise SystemExit('ERRO: o SIENGE devolveu o relatório de outra consulta '
                          f"({dados['empresa']}, {dados['inicio']} a {dados['fim']}). Tente novamente.")
     pasta = pasta_periodo(dados['inicio'], dados['fim'])
     pasta.mkdir(parents=True, exist_ok=True)
@@ -114,13 +114,13 @@ def gravar_titulos(pdf_path, esperado=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--relatorio', required=True, help='PDF do relatorio Contas a Pagar')
+    parser.add_argument('--relatorio', required=True, help='PDF do relatório Contas a Pagar')
     args = parser.parse_args()
     pasta, dados = gravar_titulos(args.relatorio)
     tipos = Counter(t['tipo'] for t in dados['titulos'])
     print(f"Empresa : {dados['empresa']}")
     print(f"Periodo : {dados['inicio']} a {dados['fim']}")
-    print(f"Titulos : {len(dados['titulos'])} (soma confere com o relatorio)")
+    print(f"Títulos : {len(dados['titulos'])} (soma confere com o relatório)")
     print('Tipos   : ' + ', '.join(f'{t} {n}' for t, n in tipos.most_common()))
     print(f'PASTA={pasta}')
 

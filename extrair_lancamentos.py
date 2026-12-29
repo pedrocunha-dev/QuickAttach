@@ -128,7 +128,7 @@ def _valores_no_pdf(path):
         with pdfplumber.open(path) as pdf:
             text = '\n'.join(p.extract_text() or '' for p in pdf.pages)
     except Exception as e:
-        print(f"    AVISO: nao foi possivel ler o texto de {path.name}: {type(e).__name__}")
+        print(f"    AVISO: não foi possível ler o texto de {path.name}: {type(e).__name__}")
         return set()
     return {int(re.sub(r'\D', '', v))
             for v in re.findall(r'(?<![\d.,])\d[\d.]*,\d{2}(?!\d)', text)}
@@ -686,9 +686,9 @@ def main():
     # O SIENGE pode devolver o relatório de outra consulta feita na mesma sessão
     datas = {re.sub(r'\D', '', l['data_pagto'] or '') for l in lancamentos}
     if lancamentos and data_lote not in datas:
-        raise SystemExit('ERRO: o relatorio do SIENGE nao e da data do lote '
+        raise SystemExit('ERRO: o relatório do SIENGE não é da data do lote '
                          f"(veio {', '.join(sorted({l['data_pagto'] or '?' for l in lancamentos}))}). "
-                         'Clique em "Emitir Relatorio" novamente.')
+                         'Clique em "Encontrar títulos" novamente.')
 
     print(f"[2] Lendo comprovantes: {comprovantes_dir.name}/")
     comprovantes = parse_comprovantes(comprovantes_dir) if comprovantes_dir.exists() else []
@@ -701,7 +701,7 @@ def main():
         try:
             envio = set(json.loads((comprovantes_dir / ENVIO_FILE).read_text(encoding='utf-8')))
         except (OSError, ValueError):
-            raise SystemExit('ERRO: envio atual nao encontrado. Clique em "Subir Comprovantes" primeiro.')
+            raise SystemExit('ERRO: envio atual não encontrado. Separe os comprovantes primeiro.')
 
     def selecionado(c):
         return not args.somente_envio or c['filename'] in envio

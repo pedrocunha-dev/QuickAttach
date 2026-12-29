@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'">
+<title>Anexa Fácil</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<nav class="lateral" aria-label="Menu">
+  <div class="marca"><img src="icone.png" alt="" width="36" height="36"><span id="nome">Anexa Fácil</span></div>
+  <button data-tela="inicio">Início</button>
+  <button data-tela="comprovantes">Anexar comprovantes</button>
+  <button data-tela="notas">Baixar notas e recibos</button>
+  <button data-tela="config">Configurações</button>
+  <span class="versao" id="versao"></span>
+</nav>
+
+<main>
+  <div id="aviso-geral" class="faixa" hidden></div>
+
+  <section id="tela-inicio">
+    <h1>O que você quer fazer?</h1>
+    <div class="escolhas">
+      <button class="escolha" data-ir="comprovantes">
+        <strong>Anexar comprovantes</strong>
+        <span>Separa os comprovantes de pagamento do banco, encontra o título de cada um e anexa no SIENGE.</span>
+        <em>Depois de pagar</em>
+      </button>
+      <button class="escolha" data-ir="notas">
+        <strong>Baixar notas e recibos</strong>
+        <span>Busca no SIENGE os documentos dos títulos a pagar e junta tudo em um só PDF, na ordem do relatório.</span>
+        <em>Antes de pagar</em>
+      </button>
+    </div>
+  </section>
+
+  <section id="tela-comprovantes" hidden>
+    <header class="topo">
+      <h1>Anexar comprovantes</h1>
+      <button class="simples" id="c-recomecar" hidden>Recomeçar</button>
+    </header>
+
+    <article class="passo" id="passo-0">
+      <h2><i>1</i>Adicionar os comprovantes</h2>
+      <div class="corpo">
+        <p>Use arquivos de uma única data. O programa reconhece PIX, boleto, DARF e folha de pagamento, do Santander e da Caixa.</p>
+        <ul class="arquivos" id="c-arquivos"></ul>
+        <div class="linha">
+          <button class="secundario" id="c-adicionar">Adicionar PDFs</button>
+          <button class="simples" id="c-limpar" hidden>Limpar lista</button>
+          <label class="empurra">Data do lote <input class="data" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" id="c-data"></label>
+          <button class="principal" id="c-separar">Separar comprovantes</button>
+        </div>
+      </div>
+      <p class="feito" id="c-feito-0"></p>
+    </article>
+
+    <article class="passo" id="passo-1">
+      <h2><i>2</i>Encontrar os títulos no SIENGE</h2>
+      <div class="corpo">
+        <p>Emite o relatório de Contas Pagas do dia e associa cada comprovante ao seu título.</p>
+        <div class="linha">
+          <label>Empresa <input id="c-empresa" size="5" value="12" inputmode="numeric"></label>
+          <button class="principal empurra" id="c-emitir">Encontrar títulos</button>
+        </div>
+      </div>
+      <p class="feito" id="c-feito-1"></p>
+    </article>
+
+    <article class="passo" id="passo-revisao" hidden>
+      <h2><i>!</i>Conferir as associações</h2>
+      <div class="corpo">
+        <p>Estes comprovantes podem ser dos títulos abaixo, mas o programa não tem certeza. Só será anexado o que você confirmar.</p>
+        <div id="c-sugestoes"></div>
+        <div class="linha">
+          <span class="contador" id="c-contador"></span>
+          <button class="principal empurra" id="c-confirmar">Concluir conferência</button>
+        </div>
+      </div>
+    </article>
+
+    <article class="passo" id="passo-2">
+      <h2><i>3</i>Anexar no SIENGE</h2>
+      <div class="corpo">
+        <p id="c-resumo"></p>
+        <div class="linha"><button class="principal empurra" id="c-anexar">Anexar comprovantes</button></div>
+      </div>
+    </article>
+    <div id="c-resultado"></div>
+  </section>
+
+  <section id="tela-notas" hidden>
+    <header class="topo"><h1>Baixar notas e recibos</h1></header>
+    <article class="passo ativo">
+      <h2>De onde vem a lista de títulos?</h2>
+      <div class="corpo">
+        <div class="abas" role="radiogroup" aria-label="Origem do relatório">
+          <label><input type="radio" name="origem" value="sienge" checked><span>Emitir no SIENGE</span></label>
+          <label><input type="radio" name="origem" value="pdf"><span>Já tenho o relatório em PDF</span></label>
+        </div>
+        <div class="linha" id="n-sienge">
+          <label>Vencimento de <input class="data" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" id="n-inicio"></label>
+          <label>até <input class="data" inputmode="numeric" maxlength="10" placeholder="dd/mm/aaaa" id="n-fim"></label>
+          <label>Empresa <input id="n-empresa" size="5" value="12" inputmode="numeric"></label>
+        </div>
+        <div class="linha" id="n-pdf" hidden>
+          <button class="secundario" id="n-escolher">Escolher relatório</button>
+          <span id="n-periodo">Relatório "Contas a Pagar", por data de vencimento.</span>
+        </div>
+      </div>
+      <h2>Quais documentos?</h2>
+      <div class="corpo">
+        <div class="tipos" id="n-tipos"></div>
+        <div class="linha">
+          <label class="marca-simples"><input type="checkbox" id="n-refazer"> Baixar de novo o que já foi baixado</label>
+          <button class="principal empurra" id="n-baixar">Baixar e juntar em um PDF</button>
+        </div>
+      </div>
+    </article>
+    <div id="n-resultado"></div>
+  </section>
+
+  <section id="tela-config" hidden>
+    <h1>Configurações</h1>
+    <article class="passo ativo">
+      <h2>Acesso ao SIENGE</h2>
+      <form class="corpo formulario" id="f-credenciais">
+        <label>Usuário <input id="k-login" autocomplete="off"></label>
+        <label>Senha <input id="k-senha" type="password" autocomplete="off"></label>
+        <p>Ficam guardados só neste computador. A senha salva não é exibida.</p>
+        <button class="principal">Salvar</button>
+      </form>
+    </article>
+  </section>
+</main>
+
+<footer id="andamento" hidden>
+  <div class="barra" id="barra"><b></b></div>
+  <div class="linha">
+    <span class="giro" id="giro"></span>
+    <span id="status" role="status"></span>
+    <button class="simples empurra" id="ver-detalhes" aria-expanded="false">Detalhes</button>
+    <button class="simples" id="parar">Parar</button>
+  </div>
+  <pre id="detalhes" hidden></pre>
+</footer>
+
+<dialog id="dialogo"><form method="dialog">
+  <h2 id="d-titulo"></h2><p id="d-texto"></p>
+  <input id="d-campo" hidden>
+  <div class="linha"><button class="simples empurra" value="nao" id="d-nao">Não</button><button class="principal" value="sim" id="d-sim">Sim</button></div>
+</form></dialog>
+<script src="app.js"></script>
+</body>
+</html>

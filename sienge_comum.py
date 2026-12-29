@@ -18,7 +18,7 @@ def _find_credentials():
         if p.exists():
             return p
     raise SystemExit(
-        'ERRO: sienge_credentials.json nao encontrado. Crie o arquivo em '
+        'ERRO: sienge_credentials.json não encontrado. Crie o arquivo em '
         f'{Path(__file__).parent} com {{"login": "...", "senha": "..."}}'
     )
 
@@ -58,7 +58,7 @@ def login_sienge(page, login, senha):
         page.fill('input[type="password"]', senha)
         page.click('button[type="submit"]')
     except Exception as e:
-        print(f'  AVISO: senha nao preenchida automaticamente ({type(e).__name__}); '
+        print(f'  AVISO: senha não preenchida automaticamente ({type(e).__name__}); '
               'digite-a no navegador.')
 
     print('[2] Aguardando login/MFA (complete no browser se solicitado)...')
@@ -75,7 +75,7 @@ def login_sienge(page, login, senha):
             timeout=600000,
         )
     except Exception as e:
-        raise SystemExit('ERRO: o login no SIENGE nao foi concluido '
+        raise SystemExit('ERRO: o login no SIENGE não foi concluído '
                          f'({type(e).__name__}). Tente novamente.')
 
     # O SIENGE aceita uma sessão por usuário e pergunta se deve desconectar a outra. Quem
@@ -91,12 +91,12 @@ def login_sienge(page, login, senha):
             break
         if 'já está conectado' in texto and not avisou:
             avisou, limite = True, time.time() + 600
-            print('  ATENCAO: este usuario ja esta conectado ao SIENGE em outro lugar. '
-                  'No navegador, clique em PROSSEGUIR para desconectar a outra sessao, '
+            print('  ATENÇÃO: este usuário já está conectado ao SIENGE em outro lugar. '
+                  'No navegador, clique em PROSSEGUIR para desconectar a outra sessão, '
                   'ou em CANCELAR.')
     else:
         if avisou:
-            raise SystemExit('ERRO: o login foi interrompido porque o usuario ja estava '
+            raise SystemExit('ERRO: o login foi interrompido porque o usuário já estava '
                              'conectado ao SIENGE em outro lugar.')
     print(f'  Login OK! ({page.url[:80]})')
     time.sleep(2)
@@ -121,7 +121,7 @@ def abrir_moldura(page):
         if frame:
             return frame
         page.wait_for_timeout(250)
-    raise RuntimeError('nao foi possivel preparar a pagina do SIENGE')
+    raise RuntimeError('não foi possível preparar a página do SIENGE')
 
 
 def baixar_relatorio(ctx, url):

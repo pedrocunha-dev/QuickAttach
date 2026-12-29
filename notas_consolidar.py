@@ -98,7 +98,7 @@ def abrir(caminho):
         doc = fitz.open(caminho)
         if not doc.is_pdf:
             doc.close()
-            raise ValueError('formato nao suportado')
+            raise ValueError('formato não suportado')
     if doc.needs_pass:
         doc.close()
         raise ValueError('protegido por senha')
@@ -124,7 +124,7 @@ def classificar(caminho, nome):
                        for t, p in zip(textos, doc)]
     except Exception as e:
         motivo = str(e) if isinstance(e, ValueError) else type(e).__name__
-        return 'ILEGIVEL', f'arquivo nao pode ser aberto ({motivo})', None
+        return 'ILEGIVEL', f'arquivo não pode ser aberto ({motivo})', None
     # Um PDF pode juntar nota, boleto e comprovante: basta uma página de nota para entrar
     manter = [n for n, c in enumerate(paginas) if c is None or c in ENTRAM]
     for classe in paginas:
@@ -141,7 +141,7 @@ def classificar(caminho, nome):
         return CONFERIR, f'o nome indica {pelo_nome.lower()}, mas o conteudo parece {lida.lower()}', None
     if lida or pelo_nome:
         return lida or pelo_nome, '', None
-    return CONFERIR, ('tipo nao identificado' if any(t.strip() for t in textos)
+    return CONFERIR, ('tipo não identificado' if any(t.strip() for t in textos)
                       else 'documento sem texto legivel'), None
 
 
@@ -151,7 +151,7 @@ def analisar(pasta, tipos):
     try:
         downloads = json.loads((pasta / DOWNLOADS).read_text(encoding='utf-8'))
     except (OSError, ValueError):
-        raise SystemExit('ERRO: nenhum documento foi baixado para este periodo.')
+        raise SystemExit('ERRO: nenhum documento foi baixado para este período.')
     itens, por_titulo = [], {}
     for t in dados['titulos']:
         if t['tipo'] not in tipos:
@@ -167,7 +167,7 @@ def analisar(pasta, tipos):
         for a in down['arquivos']:
             caminho = pasta / ANEXOS_DIR / t['titulo'] / a['arquivo']
             if not caminho.exists():
-                item['avisos'].append(f"{a['nome']}: arquivo nao encontrado na pasta")
+                item['avisos'].append(f"{a['nome']}: arquivo não encontrado na pasta")
                 continue
             digest = hashlib.sha1(caminho.read_bytes()).hexdigest()
             if digest in vistos:
@@ -309,7 +309,7 @@ def _reduzir_imagens(doc):
 def consolidar(pasta, tipos):
     dados, itens = analisar(pasta, tipos)
     if not itens:
-        raise SystemExit('ERRO: nenhum titulo dos tipos escolhidos neste periodo.')
+        raise SystemExit('ERRO: nenhum título dos tipos escolhidos neste período.')
 
     corpo, marcas = fitz.open(), []
     inicio_de, retiradas = {}, 0
@@ -323,7 +323,7 @@ def consolidar(pasta, tipos):
                         doc.select(a['paginas'])
                     corpo.insert_pdf(doc)
             except Exception as e:
-                i['avisos'].append(f"{a['nome']}: nao foi possivel incluir ({type(e).__name__})")
+                i['avisos'].append(f"{a['nome']}: não foi possível incluir ({type(e).__name__})")
                 i['situacao'] = 'CONFERIR'
                 i['entra'].remove(a)
                 i['fora'].append(a)
@@ -350,7 +350,7 @@ def consolidar(pasta, tipos):
     try:
         final.save(destino, garbage=3, deflate=True)
     except Exception as e:
-        raise SystemExit(f'ERRO: nao foi possivel gravar {destino.name} ({type(e).__name__}). '
+        raise SystemExit(f'ERRO: não foi possível gravar {destino.name} ({type(e).__name__}). '
                          'Se ele estiver aberto, feche e tente de novo.')
     contagem = {}
     for i in itens:
@@ -365,7 +365,7 @@ def consolidar(pasta, tipos):
 
 
 def imprimir_resumo(destino, itens, contagem):
-    print(f'\n=== RESUMO ({len(itens)} titulos) ===')
+    print(f'\n=== RESUMO ({len(itens)} títulos) ===')
     for situacao, quantidade in contagem.items():
         print(f'  {situacao}: {quantidade}')
     for i in itens:
@@ -377,7 +377,7 @@ def imprimir_resumo(destino, itens, contagem):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--pasta', required=True, help='Pasta do periodo (com TITULOS.json)')
+    parser.add_argument('--pasta', required=True, help='Pasta do período (com TITULOS.json)')
     parser.add_argument('--tipos', default='NF,NFS,REC,FAT', type=lista_tipos,
                         help='Tipos separados por virgula, ou TODOS')
     args = parser.parse_args()

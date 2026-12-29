@@ -43,12 +43,12 @@ def navigate_to_form(page):
             _open_menu(page)
             break
         except PWTimeout as e:
-            print(f'  AVISO: SIENGE nao respondeu (tentativa {tentativa}/{MENU_TENTATIVAS}): '
+            print(f'  AVISO: SIENGE não respondeu (tentativa {tentativa}/{MENU_TENTATIVAS}): '
                   f'{str(e).splitlines()[0]}')
     else:
         raise SystemExit(
-            'ERRO: o SIENGE nao respondeu ao abrir o menu Contas Pagas. '
-            'Aguarde alguns minutos e clique em "Emitir Relatorio" novamente.'
+            'ERRO: o SIENGE não respondeu ao abrir o menu Contas Pagas. '
+            'Aguarde alguns minutos e clique em "Encontrar títulos" novamente.'
         )
 
     print('  Aguardando iframe do formulário (até 60s)...')
@@ -218,7 +218,7 @@ def fill_form(ctx, frame, page):
         if empresa_name:
             break
     if not empresa_name:
-        raise SystemExit(f'ERRO: o SIENGE nao carregou a empresa {EMPRESA_CD}. '
+        raise SystemExit(f'ERRO: o SIENGE não carregou a empresa {EMPRESA_CD}. '
                          'Confira o codigo da empresa e tente novamente.')
     print(f'  Empresa: {EMPRESA_CD} — {empresa_name}')
 
@@ -375,7 +375,7 @@ def main():
             if sem_registros:
                 browser.close()
                 raise SystemExit(
-                    f'ERRO: o SIENGE nao encontrou pagamentos em {DATA_INICIO}. '
+                    f'ERRO: o SIENGE não encontrou pagamentos em {DATA_INICIO}. '
                     'Verifique a data do lote.'
                 )
             print('  Nova aba não abriu — salvando página atual...')

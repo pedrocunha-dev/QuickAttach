@@ -564,6 +564,7 @@ def process_batch(page, pairs):
             if novo[0] == INCERTO:
                 incertezas[i] = incertezas.get(i, 0) + 1
             resultados[i] = novo
+            print(f'[{sum(r[0] == OK for r in resultados)}/{len(pairs)}] confirmados')
         fila = [i for i in fila if resultados[i][0] != OK and incertezas.get(i, 0) < 2]
         if not fila:
             break

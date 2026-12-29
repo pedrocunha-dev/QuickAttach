@@ -51,7 +51,7 @@ def listar_anexos(page, frame, titulo):
         frame.goto(LISTA + quote(titulo), timeout=ESPERA_LISTA)
     resposta = info.value.text()
     if '_handleResponse' not in resposta:
-        raise RuntimeError('o SIENGE nao informou os anexos da medicao')
+        raise RuntimeError('o SIENGE não informou os anexos da medição')
     esperados = len(re.findall(r'\.nomeAnexo\s*=', resposta))
     if f'nuTitulo={titulo}' not in frame.url:
         raise RuntimeError('o SIENGE abriu outra pagina')
@@ -62,7 +62,7 @@ def listar_anexos(page, frame, titulo):
             break
         page.wait_for_timeout(250)
     else:
-        raise RuntimeError('a lista de anexos da medicao nao carregou')
+        raise RuntimeError('a lista de anexos da medição não carregou')
     m = re.search(r'Quantidade de registros:\s*(\d+)', frame.inner_text('body'))
     do_titulo = sum('execDownloadAnexoTitulo' in h for h in anexos)
     if not m or int(m.group(1)) != do_titulo:
@@ -119,7 +119,7 @@ def processar(ctx, page, titulos, pasta, refazer=False):
 
     pendentes = [t for t in titulos if refazer or not _resolvido(feitos, t)]
     if len(pendentes) < len(titulos):
-        print(f'  {len(titulos) - len(pendentes)} titulos ja baixados antes')
+        print(f'  {len(titulos) - len(pendentes)} títulos já baixados antes')
     # Um título repetido agora não pode herdar o resultado antigo se esta tentativa falhar
     for t in pendentes:
         feitos[t] = {'status': 'FALHA', 'arquivos': []}
@@ -130,7 +130,7 @@ def processar(ctx, page, titulos, pasta, refazer=False):
         if not pendentes:
             break
         if tentativa > 1:
-            print(f'\nTentativa {tentativa}/{TENTATIVAS}: {len(pendentes)} titulo(s) pendente(s)')
+            print(f'\nTentativa {tentativa}/{TENTATIVAS}: {len(pendentes)} título(s) pendente(s)')
             page.wait_for_timeout(3000)
         try:
             frame = comum.abrir_moldura(page)
@@ -143,13 +143,13 @@ def processar(ctx, page, titulos, pasta, refazer=False):
                 arquivos = baixar_titulo(ctx, page, frame, t, pasta)
             except Exception as e:
                 falhas.append(t)
-                print(f'  AVISO: titulo {t}: {str(e).splitlines()[0]}')
+                print(f'  AVISO: título {t}: {str(e).splitlines()[0]}')
                 frame = page.frame(name=comum.MOLDURA) or frame
                 continue
             feitos[t] = {'status': 'OK', 'arquivos': arquivos}
             salvar()
             concluidos += 1
-            print(f'[{concluidos}/{len(titulos)}] titulo {t}: {len(arquivos)} anexo(s)')
+            print(f'[{concluidos}/{len(titulos)}] título {t}: {len(arquivos)} anexo(s)')
         pendentes = falhas
     return pendentes
 
@@ -157,14 +157,14 @@ def processar(ctx, page, titulos, pasta, refazer=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     origem = parser.add_mutually_exclusive_group(required=True)
-    origem.add_argument('--relatorio', help='PDF do relatorio Contas a Pagar ja emitido')
-    origem.add_argument('--pasta', help='Pasta de um periodo ja processado')
-    origem.add_argument('--data-inicio', type=data_valida, help='DD/MM/AAAA: emite o relatorio no SIENGE')
+    origem.add_argument('--relatorio', help='PDF do relatório Contas a Pagar já emitido')
+    origem.add_argument('--pasta', help='Pasta de um período já processado')
+    origem.add_argument('--data-inicio', type=data_valida, help='DD/MM/AAAA: emite o relatório no SIENGE')
     parser.add_argument('--data-fim', type=data_valida, help='DD/MM/AAAA')
     parser.add_argument('--empresa', default='12', help='Codigo da empresa (com --data-inicio)')
     parser.add_argument('--tipos', default='NF,NFS,REC,FAT', type=lista_tipos,
                         help='Tipos separados por virgula, ou TODOS')
-    parser.add_argument('--refazer', action='store_true', help='Baixa de novo o que ja foi baixado')
+    parser.add_argument('--refazer', action='store_true', help='Baixa de novo o que já foi baixado')
     args = parser.parse_args()
     if args.data_inicio and not args.data_fim:
         parser.error('informe --data-fim')
@@ -195,17 +195,17 @@ def main():
         tipos = args.tipos or list(dict.fromkeys(t['tipo'] for t in dados['titulos']))
         titulos = list(dict.fromkeys(t['titulo'] for t in dados['titulos'] if t['tipo'] in tipos))
         if not titulos:
-            raise SystemExit('ERRO: nenhum titulo dos tipos escolhidos neste periodo.')
-        print(f"{len(dados['titulos'])} titulos no periodo, {len(titulos)} dos tipos escolhidos")
+            raise SystemExit('ERRO: nenhum título dos tipos escolhidos neste período.')
+        print(f"{len(dados['titulos'])} títulos no período, {len(titulos)} dos tipos escolhidos")
         if args.refazer or not tudo_baixado(pasta, titulos):
             entrar()
             falhas = processar(ctx, page, titulos, pasta, args.refazer)
         else:
-            print('Todos os documentos ja foram baixados antes.')
+            print('Todos os documentos já foram baixados antes.')
         if browser:
             browser.close()
     if falhas:
-        print(f"\nAVISO: {len(falhas)} titulo(s) sem download: {', '.join(falhas)}")
+        print(f"\nAVISO: {len(falhas)} título(s) sem download: {', '.join(falhas)}")
 
     print('\nMontando o PDF...')
     imprimir_resumo(*consolidar(pasta, tipos))

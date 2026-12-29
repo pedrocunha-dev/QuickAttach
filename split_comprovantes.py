@@ -359,7 +359,7 @@ def copiar_folha(pdf_path, output_dir, data_lote, valor=None):
             os.remove(os.path.join(output_dir, antigo))
     valor = valor or detectar_valor_folha(pdf_path)
     if not valor:
-        print('  AVISO: valor total da folha nao identificado.')
+        print('  AVISO: valor total da folha não identificado.')
     filename = f"COMPROVANTE-{data_lote}-{valor + '-' if valor else ''}FOLHA_DE_PAGAMENTO.pdf"
     shutil.copyfile(pdf_path, os.path.join(output_dir, filename))
     print(f"  [01] {filename} (arquivo inteiro, sem divisão)")
@@ -400,7 +400,7 @@ def main():
     folhas += [p for p in arquivos if p not in folhas and identificar_arquivo(p)['folha']]
     arquivos = [p for p in arquivos if p not in folhas]
     if len(folhas) > 1:
-        raise SystemExit('ERRO: so e possivel usar uma folha de pagamento por lote. Recebidas: '
+        raise SystemExit('ERRO: só é possível usar uma folha de pagamento por lote. Recebidas: '
                          + ', '.join(os.path.basename(p) for p in folhas))
 
     # Lidos por extrair_lancamentos.py. Acumulam entre execuções para permitir
