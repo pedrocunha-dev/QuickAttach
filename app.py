@@ -57,9 +57,25 @@ def _abrir_janela(api: Api, oculta: bool = False, ao_abrir=None) -> None:
 
 
 def _selftest() -> None:
-    """Modo '--selftest': confere dependências, navegador e abertura da janela."""
+    """Modo '--selftest': confere dependências, navegador e abertura da janela.
+
+    Sempre termina sozinho: no programa sem console, uma exceção abriria uma caixa de diálogo.
+    """
     if sys.stdout is not None:
         sys.stdout.reconfigure(encoding='utf-8', errors='replace', line_buffering=True)
+    limite = threading.Timer(120, lambda: (print('ERRO: o teste nao terminou'), os._exit(1)))
+    limite.daemon = True
+    limite.start()
+    try:
+        _conferir_instalacao()
+    except BaseException:
+        print(traceback.format_exc())
+        os._exit(1)
+    print('SELFTEST OK')
+    os._exit(0)
+
+
+def _conferir_instalacao() -> None:
     for name in SCRIPTS:
         importlib.import_module(name)
         print(f'OK import {name}')
@@ -75,24 +91,22 @@ def _selftest() -> None:
     versao = []
 
     def conferir(janela) -> None:
+        print('OK janela criada')
         try:
             for _ in range(60):
                 versao[:] = [janela.evaluate_js('document.getElementById("versao").textContent')]
                 if versao[0]:
                     break
                 threading.Event().wait(0.5)
+        except Exception:
+            print(traceback.format_exc())
         finally:
             janela.destroy()
 
-    limite = threading.Timer(90, lambda: (print('ERRO: a janela nao respondeu'), os._exit(1)))
-    limite.daemon = True
-    limite.start()
     _abrir_janela(Api(), oculta=True, ao_abrir=conferir)
-    limite.cancel()
     if versao != [f'Versão {APP_VERSION}']:
-        raise SystemExit(f'ERRO: a tela nao carregou ({versao})')
+        raise RuntimeError(f'a tela nao carregou ({versao})')
     print(f'OK janela: {versao[0]}')
-    print('SELFTEST OK')
 
 
 def _erro_fatal(texto: str) -> None:

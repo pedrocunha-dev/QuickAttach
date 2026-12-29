@@ -40,17 +40,20 @@ jobs:
           app.py
 
       - name: Smoke test
+        timeout-minutes: 6
         shell: pwsh
         run: |
           $exe = "dist\AnexaFacil\AnexaFacil.exe"
-          Start-Process $exe -ArgumentList '--selftest' -Wait -NoNewWindow -RedirectStandardOutput selftest.txt -RedirectStandardError selftest_err.txt
-          Get-Content selftest.txt, selftest_err.txt
-          if (-not (Select-String -Path selftest.txt -Pattern 'SELFTEST OK' -Quiet)) { throw 'selftest falhou' }
-          foreach ($m in @(@('extrair_lancamentos', 'data-lote'), @('notas_baixar', 'data-inicio'))) {
-            Start-Process $exe -ArgumentList '--run',$m[0],'--help' -Wait -NoNewWindow -RedirectStandardOutput run.txt
-            Get-Content run.txt
-            if (-not (Select-String -Path run.txt -Pattern $m[1] -Quiet)) { throw "--run $($m[0]) falhou" }
+          function Testar($nome, $argumentos, $esperado) {
+            # Sem -Wait: ele tambem espera os processos filhos (navegador, WebView2)
+            $p = Start-Process $exe -ArgumentList $argumentos -PassThru -NoNewWindow -RedirectStandardOutput "$nome.txt" -RedirectStandardError "$nome.err.txt"
+            if (-not $p.WaitForExit(150000)) { Stop-Process -Id $p.Id -Force; "$nome nao terminou" }
+            Get-Content "$nome.txt", "$nome.err.txt"
+            if (-not (Select-String -Path "$nome.txt" -Pattern $esperado -Quiet)) { throw "$nome falhou" }
           }
+          Testar 'selftest' @('--selftest') 'SELFTEST OK'
+          Testar 'extrair' @('--run', 'extrair_lancamentos', '--help') 'data-lote'
+          Testar 'notas' @('--run', 'notas_baixar', '--help') 'data-inicio'
 
       - name: Build installer
         shell: pwsh
@@ -66,6 +69,7 @@ jobs:
 
       # Quem usa o QuickAttach 1.3.0 instala por cima: dados e senha ficam, programa e atalhos antigos saem
       - name: Upgrade test
+        timeout-minutes: 6
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
