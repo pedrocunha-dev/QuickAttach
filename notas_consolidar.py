@@ -130,8 +130,10 @@ def classificar(caminho, nome):
     # Digitalizada, depois da 1ª e sem código legível: pode ser a continuação da nota ou um
     # boleto com o código cortado no scanner. Entra, mas avisa
     duvida = [n + 1 for n in manter if n and paginas[n] is None and not textos[n].strip()]
-    aviso = (f"confira se a página {', '.join(map(str, duvida))} é da nota ou de um boleto"
-             if duvida else '')
+    lista = ', '.join(map(str, duvida))
+    aviso = ('' if not duvida else
+             f'confira se a página {lista} é da nota ou de um boleto' if len(duvida) == 1 else
+             f'confira se as páginas {lista} são da nota ou de um boleto')
     for classe in paginas:
         if classe in ENTRAM:
             return classe, aviso, manter
