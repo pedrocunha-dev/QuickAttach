@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala dependências e cria atalho de desktop para o QuickAttach.
+# Instala dependências e cria atalho de desktop para o Anexa Fácil.
 
 set -e
 
@@ -7,14 +7,18 @@ SCRIPT_DIR="$(cd "$(dirname "$(realpath "$0")")" && pwd)"
 APP_PY="$SCRIPT_DIR/app.py"
 PYTHON="$(which python3)"
 
-echo "=== QuickAttach — Instalação ==="
+echo "=== Anexa Fácil — Instalação ==="
 echo "Diretório dos scripts : $SCRIPT_DIR"
 echo "Python                : $PYTHON ($($PYTHON --version))"
 echo ""
 
 # ── 1. Dependências Python ───────────────────────────────────────────────────
 echo "[1/3] Instalando dependências Python..."
-"$PYTHON" -m pip install --quiet --upgrade pymupdf playwright requests pdfplumber zxing-cpp
+"$PYTHON" -m pip install --quiet --upgrade pymupdf playwright requests pdfplumber zxing-cpp pillow
+# Janela do programa. Só pacotes prontos: compilar o PyQt exigiria o Qt de desenvolvimento
+"$PYTHON" -m pip install --quiet --prefer-binary \
+    --only-binary PyQt6,PyQt6-Qt6,PyQt6-sip,PyQt6-WebEngine,PyQt6-WebEngine-Qt6 \
+    pywebview==6.2.1 qtpy PyQt6 PyQt6-WebEngine
 echo "      OK"
 
 # ── 2. Browser Playwright ────────────────────────────────────────────────────
@@ -26,8 +30,9 @@ echo "      OK"
 echo "[3/3] Criando atalho de desktop..."
 
 DESKTOP_CONTENT="[Desktop Entry]
-Name=QuickAttach
-Comment=Anexo de comprovantes no SIENGE
+Name=Anexa Fácil
+Comment=Comprovantes, notas e recibos no SIENGE
+Icon=$SCRIPT_DIR/interface/icone.png
 Exec=$PYTHON $APP_PY
 Path=$SCRIPT_DIR
 Type=Application
@@ -35,8 +40,11 @@ Terminal=false
 Categories=Office;Finance;
 StartupNotify=true"
 
+# Atalhos com o nome usado até a versão 1.3.0
+rm -f "$HOME/Desktop/QuickAttach.desktop" "$HOME/.local/share/applications/quickattach.desktop"
+
 # Atalho no Desktop do utilizador
-DESKTOP_FILE="$HOME/Desktop/QuickAttach.desktop"
+DESKTOP_FILE="$HOME/Desktop/AnexaFacil.desktop"
 echo "$DESKTOP_CONTENT" > "$DESKTOP_FILE"
 chmod +x "$DESKTOP_FILE"
 echo "      Desktop   : $DESKTOP_FILE"
@@ -44,9 +52,9 @@ echo "      Desktop   : $DESKTOP_FILE"
 # Entrada no menu de aplicações
 APPS_DIR="$HOME/.local/share/applications"
 mkdir -p "$APPS_DIR"
-echo "$DESKTOP_CONTENT" > "$APPS_DIR/quickattach.desktop"
-echo "      Aplicações: $APPS_DIR/quickattach.desktop"
+echo "$DESKTOP_CONTENT" > "$APPS_DIR/anexafacil.desktop"
+echo "      Aplicações: $APPS_DIR/anexafacil.desktop"
 
 echo ""
 echo "=== Instalação concluída. ==="
-echo "    Abra o QuickAttach pelo ícone no Desktop ou pelo menu de aplicações."
+echo "    Abra o Anexa Fácil pelo ícone no Desktop ou pelo menu de aplicações."

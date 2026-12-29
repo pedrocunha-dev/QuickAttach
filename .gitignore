@@ -8,6 +8,7 @@ __pycache__/
 COMPROVANTES/
 COMPROVANTES_SEPARADOS/
 RELATORIO_CONTAS_PAGAS/
+NOTAS_E_RECIBOS/
 
 # Logs gerados em execução
 *.txt
@@ -23,3 +24,4 @@ dist/
 # Comprovantes reais usados em testes (repositorio publico)
 *.pdf
 NOVO ERRO/
+MELHORIAS*/

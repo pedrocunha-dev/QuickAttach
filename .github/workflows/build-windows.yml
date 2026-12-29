@@ -20,47 +20,86 @@ jobs:
           python-version: '3.12'
 
       - name: Install dependencies
-        run: python -m pip install pymupdf playwright requests pdfplumber zxing-cpp pyinstaller
+        run: python -m pip install pymupdf playwright requests pdfplumber zxing-cpp pillow pywebview==6.2.1 pyinstaller
 
-      - name: Build QuickAttach.exe
+      - name: Build AnexaFacil.exe
         run: >
           pyinstaller --noconfirm --clean --windowed
-          --name QuickAttach
+          --name AnexaFacil
           --icon quickattach.ico
           --add-data "quickattach.ico;."
+          --add-data "interface;interface"
           --hidden-import split_comprovantes
           --hidden-import sienge_relatorio
           --hidden-import extrair_lancamentos
           --hidden-import sienge_anexar
-          --hidden-import navegador
+          --hidden-import notas_titulos
+          --hidden-import notas_relatorio
+          --hidden-import notas_baixar
+          --hidden-import notas_consolidar
           app.py
 
       - name: Smoke test
         shell: pwsh
         run: |
-          $exe = "dist\QuickAttach\QuickAttach.exe"
+          $exe = "dist\AnexaFacil\AnexaFacil.exe"
           Start-Process $exe -ArgumentList '--selftest' -Wait -NoNewWindow -RedirectStandardOutput selftest.txt -RedirectStandardError selftest_err.txt
           Get-Content selftest.txt, selftest_err.txt
           if (-not (Select-String -Path selftest.txt -Pattern 'SELFTEST OK' -Quiet)) { throw 'selftest falhou' }
-          Start-Process $exe -ArgumentList '--run','extrair_lancamentos','--help' -Wait -NoNewWindow -RedirectStandardOutput run.txt
-          Get-Content run.txt
-          if (-not (Select-String -Path run.txt -Pattern 'data-lote' -Quiet)) { throw '--run falhou' }
+          foreach ($m in @(@('extrair_lancamentos', 'data-lote'), @('notas_baixar', 'data-inicio'))) {
+            Start-Process $exe -ArgumentList '--run',$m[0],'--help' -Wait -NoNewWindow -RedirectStandardOutput run.txt
+            Get-Content run.txt
+            if (-not (Select-String -Path run.txt -Pattern $m[1] -Quiet)) { throw "--run $($m[0]) falhou" }
+          }
 
       - name: Build installer
         shell: pwsh
         run: |
+          $wv = 'dist\MicrosoftEdgeWebview2Setup.exe'
+          Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile $wv
+          $sig = Get-AuthenticodeSignature $wv
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'WebView2 sem assinatura da Microsoft' }
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup --no-progress -y; }
-          & $iscc installer\QuickAttach.iss
+          & $iscc installer\AnexaFacil.iss
           if ($LASTEXITCODE -ne 0) { throw 'ISCC falhou' }
+
+      # Quem usa o QuickAttach 1.3.0 instala por cima: dados e senha ficam, programa e atalhos antigos saem
+      - name: Upgrade test
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.3.0 --pattern 'QuickAttach-Setup.exe' --dir antigo
+          Start-Process antigo\QuickAttach-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/TASKS=desktopicon' -Wait
+          $app = "$env:LOCALAPPDATA\Programs\QuickAttach"
+          $desktop = [Environment]::GetFolderPath('Desktop')
+          $menu = [Environment]::GetFolderPath('Programs')
+          if (-not (Test-Path "$app\QuickAttach.exe") -or -not (Test-Path "$desktop\QuickAttach.lnk")) { throw 'a 1.3.0 nao instalou' }
+          New-Item -ItemType Directory -Force "$HOME\QuickAttach\COMPROVANTES" | Out-Null
+          '{"login": "teste", "senha": "teste"}' | Set-Content "$HOME\QuickAttach\sienge_credentials.json"
+
+          Start-Process dist\AnexaFacil-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait
+          Get-ChildItem $app, $desktop, $menu | Select-Object FullName
+          foreach ($p in "$app\QuickAttach.exe", "$desktop\QuickAttach.lnk", "$menu\QuickAttach") { if (Test-Path $p) { throw "sobrou $p" } }
+          foreach ($p in "$app\AnexaFacil.exe", "$desktop\Anexa Fácil.lnk", "$menu\Anexa Fácil") { if (-not (Test-Path $p)) { throw "faltou $p" } }
+
+          $proc = Start-Process "$app\AnexaFacil.exe" -PassThru
+          for ($i = 0; $i -lt 60 -and -not (Test-Path "$HOME\AnexaFacil\NOTAS_E_RECIBOS"); $i++) { Start-Sleep 1 }
+          Start-Sleep 5
+          if ($proc.HasExited) { throw 'o programa fechou sozinho' }
+          Stop-Process -Id $proc.Id
+          if (Test-Path "$HOME\QuickAttach") { throw 'a pasta antiga nao foi movida' }
+          if (-not (Select-String -Path "$HOME\AnexaFacil\sienge_credentials.json" -Pattern 'teste' -Quiet)) { throw 'credenciais perdidas' }
+          'UPGRADE OK'
 
       - uses: actions/upload-artifact@v4
         with:
-          name: QuickAttach-Setup
-          path: dist/QuickAttach-Setup.exe
+          name: AnexaFacil-Setup
+          path: dist/AnexaFacil-Setup.exe
 
       - name: Publish release (tags only)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" dist/QuickAttach-Setup.exe --title "QuickAttach ${{ github.ref_name }}" --notes "Instalador Windows do QuickAttach."
+        run: gh release create "${{ github.ref_name }}" dist/AnexaFacil-Setup.exe --title "Anexa Fácil ${{ github.ref_name }}" --notes "Instalador Windows do Anexa Fácil."
