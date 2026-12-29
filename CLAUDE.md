@@ -84,7 +84,7 @@ python3 app.py        # Linux
 pythonw app.py        # Windows (no console window)
 
 # Run individual pipeline stages via CLI
-python3 split_comprovantes.py  --pix PATH --bol PATH --folha PATH --data-lote DDMMAAAA --data-pasta AAAAMMDD
+python3 split_comprovantes.py  --arquivos PDF [PDF ...] --data-lote DDMMAAAA --data-pasta AAAAMMDD
 python3 sienge_relatorio.py    --data-inicio DD/MM/AAAA --data-fim DD/MM/AAAA --empresa CD --data-pasta AAAAMMDD
 python3 extrair_lancamentos.py --data-lote DDMMAAAA --data-pasta AAAAMMDD
 python3 sienge_anexar.py       --data-lote DDMMAAAA --data-pasta AAAAMMDD
@@ -138,9 +138,11 @@ Date formats used across the project:
 **Three-step state machine (0→1→2→0):**
 1. **Subir Comprovantes** (state 0) → `split_comprovantes.py`; on success enables only "Emitir Relatório"
 2. **Emitir Relatório** (state 1) → `sienge_relatorio.py` + `extrair_lancamentos.py` in sequence; on success enables only "Anexar Comprovantes"
-3. **Anexar Comprovantes ao SIENGE** (state 2) → `sienge_anexar.py`; on success resets to state 0
+3. **Anexar Comprovantes ao SIENGE** (state 2) → `sienge_anexar.py`; on success resets to state 0 and empties the file list
 
-The batch date field defaults to today's date (`date.today()`) and is overwritten automatically when the user selects a PDF whose filename contains an 8-digit date (DDMMAAAA).
+**File list:** a single list for every PDF; `identificar_arquivo()` fills the type column. The user chooses what to process only by what is in the list, which is editable only in state 0. Unrecognized files stay in the list in red and are not sent. A PDF with no text at all is the folha if its name contains "FOLHA"; otherwise the app asks.
+
+The batch date field defaults to today's date (`date.today()`) and is overwritten automatically when the user adds a PDF whose filename contains an 8-digit date (DDMMAAAA).
 
 ---
 
@@ -191,7 +193,7 @@ Primary match key: `liquido` value. Disambiguation when multiple SIENGE entries 
 
 **Credor check in the exact-value pass:** `match()` only pairs títulos whose credor fits the comprovante name (`_mesmo_favorecido`: shared significant token, same leading initials such as "F P S N", federal recipient, SEFIN/Prefeitura, CEF/FGTS). A comprovante with no such título first goes through the combination pass (a combination of its own credor wins); then `sugerir_por_valor()` offers the free títulos of the same value as a **suggestion** ("valor igual, mas o credor tem outro nome"), since nome fantasia, factoring and coincidence cannot be told apart. `match_combinations()` only uses títulos that equal another pending comprovante when there is no combination without them; otherwise they flood the federal search with coincidental sums. On a real batch of 54 receipts this moved 8 pairs to the review dialog.
 
-**Folha de Pagamento** (`--folha PATH [--folha-valor 45000,00]`, modalidade `FOLHA`): the PDF is **not split**; it is copied whole to `COMPROVANTE-{DDMMAAAA}-{VALOR}-FOLHA_DE_PAGAMENTO.pdf`. The bank statement is usually saved via *Print to PDF*, with **no extractable text**, so `detectar_valor_folha()` takes the total from the file name, then from "Valor Total" in the text, and otherwise the app asks for it. One folha per batch (a new upload replaces the old one).
+**Folha de Pagamento** (identified in `--arquivos`, or forced with `--folha PATH`; `[--folha-valor 45000,00]`; modalidade `FOLHA`): the PDF is **not split**; it is copied whole to `COMPROVANTE-{DDMMAAAA}-{VALOR}-FOLHA_DE_PAGAMENTO.pdf`. The bank statement is usually saved via *Print to PDF*, with **no extractable text**, so `detectar_valor_folha()` takes the total from the file name, then from "Valor Total" in the text, and otherwise the app asks for it. One folha per batch (a new upload replaces the old one).
 
 `match_folha()` only considers títulos whose credor contains "Folha de Pagamento" (withheld from PIX/BOL while a folha PDF is in the batch):
 - folha total = título: paired automatically;
@@ -202,18 +204,24 @@ Suggestions carry `extras` (parallel to `opcoes`): the PIX that complete each op
 
 This repository is public: never put real client data (names, amounts, títulos, PDFs) in code, docs or commit messages.
 
-**Caixa Econômica Federal**: `split_comprovantes.ler_caixa()` recognizes Caixa pages by content (PIX, boleto, and arrecadação such as DARF); anything else is parsed as Santander. The **modality is always the field the user chose** (`--pix` / `--bol`), so a DARF counts as BOL when selected there. Caixa issues one PDF per receipt, without a date in the file name, so `--pix` and `--bol` accept several paths and mix banks. Rules:
+**Type identification** (`split_comprovantes.identificar_pagina`): done per page, by content only, so one PDF may mix types and banks. Caixa layouts are the ones `ler_caixa()` reads (boleto, DARF and arrecadação count as `BOL`); Santander PIX = "Dados do recebedor" + "ID/Transação"; Santander boleto = "Valor total pago:" + "Dados do Beneficiário"; folha = "Extrato de Pagamentos" + "Folha de Pagamento". Any other page is ignored with a warning, never parsed by guess.
+
+**Caixa Econômica Federal:** one PDF per receipt, without a date in the file name. Rules:
 - boleto name = razão social of the cedente (fallback: nome fantasia); DARF name = convênio ("Receita Federal do Brasil", which triggers the federal rule);
 - PIX whose situação is not EFETIVADA is ignored; the same payment selected twice counts once (`id` = operation code, or hash of the page text);
 - a receipt paid on a date other than the batch date is never paired automatically: `match_fora_da_data()` only offers it as a suggestion;
 - `DETALHES.json` (next to `MODALIDADES.json`) stores banco, tipo, data and id. File names always use the batch date; a new payment with the same (valor, nome) as an already split one continues the `_XDEY` numbering instead of overwriting it.
 
-**Modalidade** (`--modalidade TODAS` or a comma-separated list, e.g. `PIX,FOLHA`; checkboxes in the app): `split_comprovantes.py` records each file's type in `COMPROVANTES_SEP_{AAAAMMDD}/MODALIDADES.json` (merged across runs; content sniffing is the fallback for older batches). Matching always runs on *all* comprovantes of the batch, so títulos paid by another modality are not offered again; only the output (`pairs`, `sugestoes`, `unmatched_comprovantes`) is filtered.
+**Scope of a run** (`--somente-envio`, always used by the app): `split_comprovantes.py` writes the files of the last upload to `ENVIO_ATUAL.json` and each file's type to `MODALIDADES.json` (merged across runs; content sniffing is the fallback for older batches). Matching always runs on *all* comprovantes of the batch, so títulos paid in another upload are not offered again; only the output (`pairs`, `sugestoes`, `unmatched_comprovantes`) is restricted to the current upload. A folha sent earlier is suggested again when a PIX of the current upload completes it.
+
+**Approvals:** the review dialog saves what was confirmed to `CONFIRMADOS_{DDMMAAAA}.json` (`{comprovante: [títulos]}`, next to the matching JSON). In later uploads those títulos are taken. Resending a comprovante discards its approval, and that of every comprovante sharing a título with it, so it is asked again.
+
+**Federal suggestions:** combinations made only of federal credores are listed first; the search stops at `MAX_SOLUCOES`, and with a partial upload coincidental sums used to hide the right one.
 
 JSON output:
 ```json
 {
-  "modalidade": "TODAS",
+  "escopo": "ENVIO",
   "pairs": [{"comprovante": "COMPROVANTE-....pdf", "lancamento": "71416"}],
   "sugestoes": [{"comprovante": "...", "valor": 250.5, "motivo": "...",
                  "opcoes": [[{"lancamento": "5", "credor": "...", "liquido": 100.25}, ...]],
@@ -229,7 +237,7 @@ JSON output:
 
 ## Melhorias pendentes
 
-**Unreleased (on `master` since 2026-12-29, after v1.3.0):** Caixa receipts, several PDFs per modality, modality checkboxes, and the credor check in the exact-value pass. One real sample of each Caixa layout (PIX, boleto, DARF) parsed and matched to the right título on the real SIENGE (read-only); upload of Caixa receipts not tested.
+**Unreleased (on `master` since 2026-12-29, after v1.3.0):** Caixa receipts, automatic type identification with a single file list, results restricted to the current upload, saved approvals, and the credor check in the exact-value pass. One real sample of each Caixa layout (PIX, boleto, DARF) parsed and matched to the right título on the real SIENGE (read-only); upload of Caixa receipts not tested.
 
 **Not yet verified on the real SIENGE (released in v1.3.0):** waiting for the Adicionar button, retries and final summary in `sienge_anexar.py` (simulated SIENGE only); upload of the folha PDF; municipal combinations (synthetic data only).
 

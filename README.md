@@ -68,7 +68,7 @@ The GUI guides you through the three steps sequentially. Enter the batch date (D
 Each pipeline stage can also be run independently:
 
 ```bash
-python3 split_comprovantes.py  --pix PATH --bol PATH --folha PATH --data-lote DDMMAAAA --data-pasta AAAAMMDD
+python3 split_comprovantes.py  --arquivos PDF [PDF ...] --data-lote DDMMAAAA --data-pasta AAAAMMDD
 python3 sienge_relatorio.py    --data-inicio DD/MM/AAAA --data-fim DD/MM/AAAA --empresa CD --data-pasta AAAAMMDD
 python3 extrair_lancamentos.py --data-lote DDMMAAAA --data-pasta AAAAMMDD
 python3 sienge_anexar.py       --data-lote DDMMAAAA --data-pasta AAAAMMDD

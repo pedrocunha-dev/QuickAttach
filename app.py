@@ -23,7 +23,7 @@ PYTHON = sys.executable
 SCRIPTS = ('split_comprovantes', 'sienge_relatorio', 'extrair_lancamentos', 'sienge_anexar')
 
 _log_q: queue.Queue = queue.Queue()
-_pdf_paths: dict = {}    # tipo ('PIX', 'BOL', 'FOLHA') -> lista de PDFs selecionados
+_arquivos: list = []     # PDFs da lista: {path, tipo, usar, folha, valor}
 
 # Widget refs (preenchidos por build_ui)
 root: tk.Tk = None
@@ -32,9 +32,8 @@ btn_relatorio: ttk.Button = None
 btn_anexar: ttk.Button = None
 date_entry: ttk.Entry = None
 empresa_entry: ttk.Entry = None
-modalidade_vars: dict = {}   # tipo -> tk.BooleanVar
-pdf_labels: dict = {}
-_folha_valor: str = ''   # total da folha, ex: '45000,00'
+arquivos_tree: ttk.Treeview = None
+btns_arquivos: list = []   # Adicionar / Remover / Limpar
 log_text: scrolledtext.ScrolledText = None
 status_var: tk.StringVar = None
 
@@ -164,10 +163,12 @@ def _apply_state(state: int) -> None:
     if btn_subir:     btn_subir.configure(state=s)
     if btn_relatorio: btn_relatorio.configure(state=r)
     if btn_anexar:    btn_anexar.configure(state=a)
+    for btn in btns_arquivos:   # a lista só muda antes do envio
+        btn.configure(state=s)
 
 
 def _disable_all() -> None:
-    for btn in (btn_subir, btn_relatorio, btn_anexar):
+    for btn in (btn_subir, btn_relatorio, btn_anexar, *btns_arquivos):
         if btn:
             btn.configure(state='disabled')
 
@@ -262,17 +263,6 @@ def _obter_valor_folha(path: str) -> str:
     return valor
 
 
-MODALIDADES = {'PIX': 'PIX', 'BOL': 'Boletos', 'FOLHA': 'Folha de Pagamento'}
-
-
-def _modalidades_marcadas() -> list:
-    return [t for t in MODALIDADES if modalidade_vars[t].get()]
-
-
-def _desc_modalidades(tipos: list) -> str:
-    return 'Todas' if len(tipos) == len(MODALIDADES) else ' + '.join(MODALIDADES[t] for t in tipos)
-
-
 def _data_dos_arquivos(paths: list) -> str:
     """Data (DD/MM/AAAA) pelo nome dos arquivos (DDMMAAAA) ou pelo conteúdo (Caixa)."""
     for path in paths:
@@ -292,44 +282,75 @@ def _data_dos_arquivos(paths: list) -> str:
     return ''
 
 
-def select_pdf(tipo: str) -> None:
-    global _folha_valor
-    opcoes = {
-        'title': f'Selecionar comprovantes: {MODALIDADES[tipo]}',
-        'filetypes': [('PDF', '*.pdf'), ('Todos os ficheiros', '*.*')],
-        'initialdir': str(BASE_DIR),
-    }
-    if tipo == 'FOLHA':
-        path = filedialog.askopenfilename(**opcoes)
-        paths = [path] if path else []
+def _novo_arquivo(path: str) -> dict:
+    """Identifica o PDF pelo conteúdo; pergunta só quando ele não tem texto legível."""
+    from split_comprovantes import identificar_arquivo
+    info = identificar_arquivo(path)
+    item = {'path': path, 'usar': True, 'folha': info['folha'], 'valor': ''}
+    if info['sem_texto']:
+        item['folha'] = messagebox.askyesno(
+            'Arquivo sem texto legível',
+            f'Não foi possível ler o conteúdo de:\n{os.path.basename(path)}\n\n'
+            'Este arquivo é a folha de pagamento?', parent=root)
+    if item['folha']:
+        item['valor'] = _obter_valor_folha(path)
+        valor = _fmt_valor(float(item['valor'].replace(',', '.'))) if item['valor'] else 'valor não informado'
+        item['tipo'] = f'Folha de pagamento, {valor}'
+    elif info['contagem']:
+        item['tipo'] = ' + '.join(f'{r} ({n})' for r, n in info['contagem'].items())
+        if info['ignoradas']:
+            item['tipo'] += f" | {info['ignoradas']} pág. não reconhecida(s)"
     else:
-        paths = list(filedialog.askopenfilenames(**opcoes))
-    if not paths:
+        item['usar'] = False
+        motivo = ('Não foi possível abrir' if info['erro'] else
+                  'Sem texto legível' if info['sem_texto'] else 'Não reconhecido')
+        item['tipo'] = f'{motivo}, será ignorado'
+    return item
+
+
+def _mostrar_arquivos() -> None:
+    arquivos_tree.delete(*arquivos_tree.get_children())
+    for i, a in enumerate(_arquivos):
+        atencao = not a['usar'] or 'não reconhecida' in a['tipo'] or 'não informado' in a['tipo']
+        arquivos_tree.insert('', 'end', iid=str(i), tags=('atencao',) if atencao else (),
+                             values=(os.path.basename(a['path']), a['tipo']))
+
+
+def adicionar_arquivos() -> None:
+    paths = filedialog.askopenfilenames(
+        title='Adicionar comprovantes (PIX, boletos, DARF, folha de pagamento)',
+        filetypes=[('PDF', '*.pdf'), ('Todos os ficheiros', '*.*')],
+        initialdir=str(BASE_DIR))
+    ja_na_lista = {a['path'] for a in _arquivos}
+    novos = [p for p in dict.fromkeys(paths) if p not in ja_na_lista]
+    if not novos:
         return
-    atuais = _pdf_paths.get(tipo, [])
-    if tipo != 'FOLHA' and any(p not in atuais for p in paths) and atuais:
-        # Santander e Caixa podem estar em pastas diferentes
-        if messagebox.askyesno(
-                'Adicionar arquivos',
-                f'Já há {len(atuais)} arquivo(s) de {MODALIDADES[tipo]} selecionado(s).\n\n'
-                'Sim: adicionar os novos aos já selecionados.\n'
-                'Não: usar somente os novos.', parent=root):
-            paths = atuais + [p for p in paths if p not in atuais]
-    _pdf_paths[tipo] = paths
-    texto = os.path.basename(paths[0]) if len(paths) == 1 else f'{len(paths)} arquivos selecionados'
-    if tipo == 'FOLHA':
-        _folha_valor = _obter_valor_folha(paths[0])
-        if _folha_valor:
-            texto = f"{_fmt_valor(float(_folha_valor.replace(',', '.')))} - {texto}"
-    pdf_labels[tipo].configure(text=texto, foreground='#2c3e50')
-    data = _data_dos_arquivos(paths)
+    havia = any(a['usar'] for a in _arquivos)
+    itens = [_novo_arquivo(p) for p in novos]
+    _arquivos.extend(itens)
+    _mostrar_arquivos()
+    data = _data_dos_arquivos([a['path'] for a in itens if a['usar']])
     if data:
         anterior = date_entry.get().strip()
-        if data != anterior and any(p for t, p in _pdf_paths.items() if t != tipo):
-            _append_log(f'  Obs.: a data do lote mudou de {anterior} para {data} por causa do arquivo '
-                        f'de {MODALIDADES[tipo]}. Confira antes de continuar.')
+        if data != anterior and havia:
+            _append_log(f'  Obs.: a data do lote mudou de {anterior} para {data} por causa dos '
+                        'arquivos adicionados. Confira antes de continuar.')
         date_entry.delete(0, 'end')
         date_entry.insert(0, data)
+
+
+def remover_arquivos() -> None:
+    marcados = {int(i) for i in arquivos_tree.selection()}
+    if not marcados:
+        messagebox.showinfo('Remover', 'Clique no arquivo que deseja remover da lista.', parent=root)
+        return
+    _arquivos[:] = [a for i, a in enumerate(_arquivos) if i not in marcados]
+    _mostrar_arquivos()
+
+
+def limpar_arquivos() -> None:
+    _arquivos.clear()
+    _mostrar_arquivos()
 
 
 def _matched_json(data_lote: str, data_pasta: str) -> Path:
@@ -347,28 +368,31 @@ def subir_comprovantes() -> None:
     if not data_lote:
         messagebox.showerror('Data inválida', 'Use o formato DD/MM/AAAA  (ex: 20/04/2026).')
         return
-    tipos = _modalidades_marcadas()
-    if not tipos:
-        messagebox.showerror('Modalidade', 'Marque pelo menos uma modalidade (PIX, Boletos ou Folha).')
+    usar = [a for a in _arquivos if a['usar']]
+    folhas = [a for a in usar if a['folha']]
+    if not usar:
+        messagebox.showerror('Sem arquivo', 'Adicione à lista os PDFs dos comprovantes.' if not _arquivos
+                             else 'Nenhum arquivo da lista foi reconhecido como comprovante.')
         return
-    pdfs = {t: _pdf_paths[t] for t in tipos if _pdf_paths.get(t)}
-    if not pdfs:
-        messagebox.showerror('Sem arquivo', 'Selecione o PDF de pelo menos uma das modalidades '
-                                            f'marcadas ({_desc_modalidades(tipos)}).')
+    if len(folhas) > 1:
+        messagebox.showerror(
+            'Mais de uma folha', 'Só é possível usar uma folha de pagamento por lote. '
+            'Remova da lista a que não deve ser usada:\n\n'
+            + '\n'.join(os.path.basename(a['path']) for a in folhas))
         return
 
     cmd = _script_cmd('split_comprovantes', '--data-lote', data_lote, '--data-pasta', data_pasta)
-    for tipo, paths in pdfs.items():
-        cmd += [f'--{tipo.lower()}', *paths]
-    if 'FOLHA' in pdfs and _folha_valor:
-        cmd += ['--folha-valor', _folha_valor]
+    outros = [a['path'] for a in usar if not a['folha']]
+    if outros:
+        cmd += ['--arquivos', *outros]
+    if folhas:
+        cmd += ['--folha', folhas[0]['path']]
+        if folhas[0]['valor']:
+            cmd += ['--folha-valor', folhas[0]['valor']]
 
-    _append_log(f'=== Subir Comprovantes ({_desc_modalidades(tipos)}) — {date_str} ===')
-    for t in MODALIDADES:
-        if t in tipos and t not in pdfs:
-            _append_log(f'  Obs.: {MODALIDADES[t]} está marcado, mas sem arquivo selecionado.')
-        elif t not in tipos and _pdf_paths.get(t):
-            _append_log(f'  Obs.: {MODALIDADES[t]} não está marcado; o arquivo selecionado não será usado.')
+    _append_log(f'=== Subir Comprovantes — {date_str} ===')
+    for a in _arquivos:
+        _append_log(f"  {os.path.basename(a['path'])}: {a['tipo']}")
     _run_chain([cmd], 'Subir Comprovantes',
                on_complete=lambda rc: _apply_state(1 if rc == 0 else 0))
 
@@ -388,15 +412,11 @@ def emitir_relatorio() -> None:
         '--empresa', empresa,
         '--data-pasta', data_pasta,
     )
-    tipos = _modalidades_marcadas()
-    if not tipos:
-        messagebox.showerror('Modalidade', 'Marque pelo menos uma modalidade (PIX, Boletos ou Folha).')
-        return
     cmd_ext = _script_cmd(
         'extrair_lancamentos',
         '--data-lote', data_lote,
         '--data-pasta', data_pasta,
-        '--modalidade', ','.join(tipos),
+        '--somente-envio',
     )
 
     def _done(rc: int) -> None:
@@ -404,7 +424,7 @@ def emitir_relatorio() -> None:
             revisar_sugestoes(_matched_json(data_lote, data_pasta))
         _apply_state(2 if rc == 0 else 1)
 
-    _append_log(f'=== Emitir Relatório + Matching ({_desc_modalidades(tipos)}) — {date_str} ===')
+    _append_log(f'=== Emitir Relatório + Matching — {date_str} ===')
     _run_chain([cmd_rel, cmd_ext], 'Emitir Relatório', on_complete=_done)
 
 
@@ -416,6 +436,22 @@ def _extras(sugestao: dict, n: int) -> list:
 
 def _nome_comprovante(filename: str) -> str:
     return filename.removesuffix('.pdf').split('-', 3)[-1].replace('_', ' ')
+
+
+def _gravar_confirmados(json_path: Path, revisados: list, pares: list) -> None:
+    """Guarda as aprovações do lote: extrair_lancamentos.py não oferece esses títulos de novo."""
+    path = json_path.with_name(json_path.name.replace('LANCAMENTOS_MATCHED_', 'CONFIRMADOS_'))
+    try:
+        salvos = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        salvos = {}
+    for c in revisados:
+        salvos.pop(c, None)
+    for p in pares:
+        titulos = salvos.setdefault(p['comprovante'], [])
+        if p['lancamento'] not in titulos:
+            titulos.append(p['lancamento'])
+    path.write_text(json.dumps(salvos, ensure_ascii=False, indent=2), encoding='utf-8')
 
 
 def revisar_sugestoes(json_path: Path) -> None:
@@ -522,6 +558,7 @@ def revisar_sugestoes(json_path: Path) -> None:
         data['unmatched_lancamentos'] = [l for l in data.get('unmatched_lancamentos', [])
                                          if l['lancamento'] not in usados]
         json_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+        _gravar_confirmados(json_path, sugeridos, novos)
         _append_log(f'\nConferência: {n_conf} de {len(sugestoes)} sugestões confirmadas '
                     f'({len(novos)} pares adicionados).')
         for p in novos:
@@ -554,9 +591,13 @@ def anexar_comprovantes() -> None:
         '--data-pasta', data_pasta,
     )
 
+    def _done(rc: int) -> None:
+        _apply_state(0)
+        if rc == 0:
+            limpar_arquivos()   # o próximo lote começa com a lista vazia
+
     _append_log(f'=== Anexar Comprovantes — {date_str} ===')
-    _run_chain([cmd], 'Anexar Comprovantes',
-               on_complete=lambda rc: _apply_state(0))
+    _run_chain([cmd], 'Anexar Comprovantes', on_complete=_done)
 
 
 # ---------------------------------------------------------------------------
@@ -565,7 +606,7 @@ def anexar_comprovantes() -> None:
 
 def build_ui() -> tk.Tk:
     global root, btn_subir, btn_relatorio, btn_anexar
-    global date_entry, empresa_entry
+    global date_entry, empresa_entry, arquivos_tree
     global log_text, status_var
 
     root = tk.Tk()
@@ -586,7 +627,6 @@ def build_ui() -> tk.Tk:
     style.configure('TLabelframe.Label', background='#ecf0f1', font=('Helvetica', 9, 'bold'))
     style.configure('TFrame', background='#ecf0f1')
     style.configure('TLabel', background='#ecf0f1')
-    style.configure('TCheckbutton', background='#ecf0f1')
     style.configure('TButton', font=('Helvetica', 9))
     style.configure('Action.TButton', font=('Helvetica', 10, 'bold'), padding=6)
 
@@ -616,19 +656,10 @@ def build_ui() -> tk.Tk:
     empresa_entry.insert(0, '12')
     empresa_entry.grid(row=0, column=3, padx=4)
 
-    ttk.Label(cfg, text='Modalidades:').grid(row=1, column=0, sticky='w', padx=4, pady=(6, 0))
-    mod_row = ttk.Frame(cfg)
-    mod_row.grid(row=1, column=1, columnspan=3, sticky='w', pady=(6, 0))
-    for tipo, texto in MODALIDADES.items():
-        modalidade_vars[tipo] = tk.BooleanVar(value=True)
-        ttk.Checkbutton(mod_row, text=texto,
-                        variable=modalidade_vars[tipo]).pack(side='left', padx=(4, 12))
-
     # ── Área em duas colunas ─────────────────────────────────────────────────
     cols = ttk.Frame(root, padding='8 0')
     cols.pack(fill='x', padx=12, pady=4)
     cols.columnconfigure(0, weight=1)
-    cols.columnconfigure(1, weight=1)
 
     # ── Coluna 1: Subir Comprovantes ─────────────────────────────────────────
     cf = ttk.LabelFrame(cols, text='1. Subir Comprovantes', padding='10 8')
@@ -636,22 +667,32 @@ def build_ui() -> tk.Tk:
 
     ttk.Label(
         cf,
-        text='⚠  Selecione apenas arquivos de uma única\n'
-             '    data (ex: 20/04/2026). Santander e Caixa;\n'
-             '    PIX e BOL aceitam vários PDFs. DARF: em BOL.',
+        text='⚠  Adicione comprovantes de uma única data. O tipo de cada PDF\n'
+             '    (PIX, boleto, DARF, folha) é identificado automaticamente.',
         foreground='#c0392b', justify='left', font=('Helvetica', 9),
-    ).pack(anchor='w', pady=(0, 10))
+    ).pack(anchor='w', pady=(0, 6))
 
-    for tipo in MODALIDADES:
-        row = ttk.Frame(cf)
-        row.pack(fill='x', pady=3)
-        ttk.Label(row, text=f'{tipo}:', width=7, font=('Helvetica', 9, 'bold')).pack(side='left')
-        lbl = ttk.Label(row, text='— não selecionado —', foreground='#95a5a6',
-                        width=27, anchor='w', font=('Helvetica', 9))
-        lbl.pack(side='left', padx=4)
-        ttk.Button(row, text='Selecionar…', width=11,
-                   command=lambda t=tipo: select_pdf(t)).pack(side='left')
-        pdf_labels[tipo] = lbl
+    lista = ttk.Frame(cf)
+    lista.pack(fill='both', expand=True)
+    arquivos_tree = ttk.Treeview(lista, columns=('arquivo', 'tipo'), show='headings', height=5)
+    arquivos_tree.heading('arquivo', text='Arquivo', anchor='w')
+    arquivos_tree.heading('tipo', text='Tipo identificado', anchor='w')
+    arquivos_tree.column('arquivo', width=270)
+    arquivos_tree.column('tipo', width=270)
+    arquivos_tree.tag_configure('atencao', foreground='#c0392b')
+    barra = ttk.Scrollbar(lista, orient='vertical', command=arquivos_tree.yview)
+    arquivos_tree.configure(yscrollcommand=barra.set)
+    arquivos_tree.pack(side='left', fill='both', expand=True)
+    barra.pack(side='right', fill='y')
+
+    linha = ttk.Frame(cf)
+    linha.pack(fill='x', pady=(6, 0))
+    btns_arquivos.clear()
+    for texto, comando in (('Adicionar PDFs…', adicionar_arquivos), ('Remover', remover_arquivos),
+                           ('Limpar', limpar_arquivos)):
+        btn = ttk.Button(linha, text=texto, command=comando)
+        btn.pack(side='left', padx=(0, 6))
+        btns_arquivos.append(btn)
 
     btn_subir = ttk.Button(cf, text='Subir Comprovantes', style='Action.TButton',
                            command=subir_comprovantes)

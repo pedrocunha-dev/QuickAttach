@@ -162,14 +162,65 @@ def detectar_data_caixa(pdf_path):
 # Divisão
 # ---------------------------------------------------------------------------
 
-def ler_pagina(text, tipo):
-    """Dados de uma página: reconhece a Caixa pelo conteúdo; o resto é Santander."""
+def identificar_pagina(text):
+    """(modalidade, rótulo) da página, pelo conteúdo.
+
+    modalidade: 'PIX', 'BOL', 'FOLHA', '' (não reconhecida) ou None (sem texto).
+    """
+    if not text.strip():
+        return None, 'Sem texto legível'
+    caixa = ler_caixa(text)
+    if caixa:
+        rotulo = {'PIX': 'PIX', 'BOLETO': 'Boleto', 'DARF': 'DARF'}.get(caixa['tipo'], 'Arrecadação')
+        return ('PIX' if caixa['tipo'] == 'PIX' else 'BOL'), f'{rotulo} Caixa'
+    if 'Dados do recebedor' in text and 'ID/Transação' in text:
+        return 'PIX', 'PIX Santander'
+    if 'Valor total pago:' in text and 'Dados do Beneficiário' in text:
+        return 'BOL', 'Boleto Santander'
+    if 'Extrato de Pagamentos' in text and 'Folha de Pagamento' in text:
+        return 'FOLHA', 'Folha de pagamento'
+    return '', 'Não reconhecido'
+
+
+def identificar_arquivo(pdf_path):
+    """Resumo do PDF, usado pelo app para montar a lista de arquivos.
+
+    folha      o arquivo inteiro é uma folha de pagamento (não é dividido)
+    sem_texto  nenhuma página tem texto e o nome não diz que é folha
+    contagem   {rótulo: páginas} dos comprovantes reconhecidos
+    ignoradas  páginas que não serão usadas
+    erro       motivo, se o PDF não abriu
+    """
+    info = {'folha': False, 'sem_texto': False, 'contagem': {}, 'ignoradas': 0, 'erro': ''}
+    try:
+        with fitz.open(pdf_path) as doc:
+            paginas = [identificar_pagina(page.get_text()) for page in doc]
+    except Exception as e:
+        info['erro'] = type(e).__name__
+        return info
+    modalidades = [m for m, _ in paginas]
+    if all(m is None for m in modalidades):
+        info['folha'] = 'FOLHA' in os.path.basename(pdf_path).upper()
+        info['sem_texto'] = not info['folha']
+    elif 'FOLHA' in modalidades and not {'PIX', 'BOL'} & set(modalidades):
+        info['folha'] = True
+    else:
+        for m, rotulo in paginas:
+            if m in ('PIX', 'BOL'):
+                info['contagem'][rotulo] = info['contagem'].get(rotulo, 0) + 1
+            else:
+                info['ignoradas'] += 1
+    return info
+
+
+def ler_pagina(text, modalidade):
+    """Dados de uma página já identificada como PIX ou BOL."""
     dados = ler_caixa(text)
     if dados is None:
-        pix = tipo == 'PIX'
+        pix = modalidade == 'PIX'
         dados = {
             'banco': 'SANTANDER',
-            'tipo': tipo,
+            'tipo': modalidade,
             'valor': extract_valor_pix(text) if pix else extract_valor_bol(text),
             'nome': extract_nome_pix(text) if pix else extract_nome_bol(text),
             'data': None, 'situacao': '', 'operacao': '',
@@ -214,57 +265,65 @@ def _nomear(paginas, output_dir, data_lote, detalhes):
             d['filename'] = f'{base}_{idx}DE{total}.pdf' if total > 1 else f'{base}.pdf'
 
 
-def split_pdfs(arquivos, output_dir, data_lote, detalhes):
-    """Separa os PDFs de PIX/BOL ({tipo: [caminhos]}), um comprovante por página.
+def split_pdfs(caminhos, output_dir, data_lote, detalhes):
+    """Separa os PDFs de comprovantes, um por página, identificando cada página.
 
     Retorna {filename: {modalidade, banco, tipo, data, id}} do que foi gravado.
     """
     os.makedirs(output_dir, exist_ok=True)
     paginas, vistos, avisos = [], {}, []
-    for tipo, caminhos in arquivos.items():
-        for path in caminhos:
-            origem = os.path.basename(path)
-            if not os.path.exists(path):
-                avisos.append(f'arquivo não encontrado: {path}')
+    for path in caminhos:
+        origem = os.path.basename(path)
+        if not os.path.exists(path):
+            avisos.append(f'arquivo não encontrado: {path}')
+            continue
+        try:
+            doc = fitz.open(path)
+        except Exception as e:
+            avisos.append(f'{origem}: não foi possível abrir o PDF ({type(e).__name__})')
+            continue
+        if doc.needs_pass:
+            avisos.append(f'{origem}: ignorado, PDF protegido por senha')
+            continue
+        for n, page in enumerate(doc):
+            onde = f'{origem}, página {n + 1}'
+            text = page.get_text()
+            modalidade, rotulo = identificar_pagina(text)
+            if modalidade == 'FOLHA':
+                avisos.append(f'{onde}: ignorada, folha de pagamento deve vir em um PDF separado')
                 continue
-            try:
-                doc = fitz.open(path)
-            except Exception as e:
-                avisos.append(f'{origem}: não foi possível abrir o PDF ({type(e).__name__})')
+            if not modalidade:
+                avisos.append(f'{onde}: ignorada, {rotulo.lower()}')
                 continue
-            for n, page in enumerate(doc):
-                onde = f'{origem}, página {n + 1}'
-                d = ler_pagina(page.get_text(), tipo)
-                if d['situacao'] and not d['situacao'].startswith('EFETIVAD'):
-                    avisos.append(f"{onde}: ignorado, situação {d['situacao']}")
-                    continue
-                if d['id'] and d['id'] in vistos:
-                    avisos.append(f"{onde}: ignorado, mesmo pagamento de {vistos[d['id']]}")
-                    continue
-                if d['id']:
-                    vistos[d['id']] = onde
-                if d['valor'] == 'VALOR_DESCONHECIDO':
-                    avisos.append(f'{onde}: valor não identificado, não será associado')
-                if d['data'] and d['data'] != data_lote:
-                    dt = d['data']
-                    avisos.append(f'{onde}: pago em {dt[:2]}/{dt[2:4]}/{dt[4:]}, fora da data do '
-                                  'lote; só será associado com a sua confirmação')
-                paginas.append({**d, 'modalidade': tipo, 'doc': doc, 'n': n, 'origem': origem})
+            d = ler_pagina(text, modalidade)
+            if d['situacao'] and not d['situacao'].startswith('EFETIVAD'):
+                avisos.append(f"{onde}: ignorado, situação {d['situacao']}")
+                continue
+            if d['id'] and d['id'] in vistos:
+                avisos.append(f"{onde}: ignorado, mesmo pagamento de {vistos[d['id']]}")
+                continue
+            if d['id']:
+                vistos[d['id']] = onde
+            if d['valor'] == 'VALOR_DESCONHECIDO':
+                avisos.append(f'{onde}: valor não identificado, não será associado')
+            if d['data'] and d['data'] != data_lote:
+                dt = d['data']
+                avisos.append(f'{onde}: pago em {dt[:2]}/{dt[2:4]}/{dt[4:]}, fora da data do '
+                              'lote; só será associado com a sua confirmação')
+            paginas.append({**d, 'modalidade': modalidade, 'rotulo': rotulo, 'doc': doc, 'n': n})
 
     _nomear(paginas, output_dir, data_lote, detalhes)
 
     gravados = {}
-    for tipo, caminhos in arquivos.items():
-        do_tipo = [d for d in paginas if d['modalidade'] == tipo]
-        origem = os.path.basename(caminhos[0]) if len(caminhos) == 1 else f'{len(caminhos)} arquivos'
-        print(f'\n=== {tipo} ({origem}) ===')
+    for rotulo in dict.fromkeys(d['rotulo'] for d in paginas):
+        do_tipo = [d for d in paginas if d['rotulo'] == rotulo]
+        print(f'\n=== {rotulo} ({len(do_tipo)}) ===')
         for i, d in enumerate(do_tipo, 1):
             new_doc = fitz.open()
             new_doc.insert_pdf(d['doc'], from_page=d['n'], to_page=d['n'])
             new_doc.save(os.path.join(output_dir, d['filename']))
             new_doc.close()
-            marca = '' if d['banco'] == 'SANTANDER' else f"  [{d['banco']} {d['tipo']}]"
-            print(f"  [{i:02d}] {d['filename']}{marca}")
+            print(f"  [{i:02d}] {d['filename']}")
             gravados[d['filename']] = {k: d[k] for k in ('modalidade', 'banco', 'tipo', 'data', 'id')}
     if avisos:
         print(f'\n=== AVISOS ({len(avisos)}) ===')
@@ -317,9 +376,10 @@ def _ler_json(path):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--pix', nargs='+', default=None, help='PDFs de comprovantes PIX (Santander e/ou Caixa)')
-    parser.add_argument('--bol', nargs='+', default=None, help='PDFs de boletos e DARFs (Santander e/ou Caixa)')
-    parser.add_argument('--folha', default=None, help='Caminho para o PDF da folha de pagamento')
+    parser.add_argument('--arquivos', nargs='+', default=[],
+                        help='PDFs de qualquer tipo (PIX, boleto, DARF, folha); o tipo e identificado')
+    parser.add_argument('--folha', default=None,
+                        help='PDF da folha de pagamento, sem passar pela identificacao')
     parser.add_argument('--folha-valor', default=None, help='Valor total da folha (ex: 45000,00)')
     parser.add_argument('--data-lote', default='20042026', help='Data no formato DDMMAAAA')
     parser.add_argument('--data-pasta', default='20260420', help='Data no formato AAAAMMDD')
@@ -332,17 +392,22 @@ def main():
     lote_dir = os.path.join(base, 'COMPROVANTES', f'COMPROVANTES_{DATA_PASTA}')
     output = os.path.join(base, 'COMPROVANTES_SEPARADOS', f'COMPROVANTES_SEP_{DATA_PASTA}')
 
-    arquivos = {}
-    nenhum = not (args.pix or args.bol or args.folha)
-    if args.pix or nenhum:
-        arquivos['PIX'] = args.pix or [os.path.join(lote_dir, f'COMPROVANTE {DATA_LOTE} PIX.pdf')]
-    if args.bol or nenhum:
-        arquivos['BOL'] = args.bol or [os.path.join(lote_dir, f'COMPROVANTE {DATA_LOTE} BOL.pdf')]
+    arquivos = list(dict.fromkeys(args.arquivos))
+    if not arquivos and not args.folha and os.path.isdir(lote_dir):
+        arquivos = [os.path.join(lote_dir, f) for f in sorted(os.listdir(lote_dir))
+                    if f.lower().endswith('.pdf')]
+    folhas = [args.folha] if args.folha else []
+    folhas += [p for p in arquivos if p not in folhas and identificar_arquivo(p)['folha']]
+    arquivos = [p for p in arquivos if p not in folhas]
+    if len(folhas) > 1:
+        raise SystemExit('ERRO: so e possivel usar uma folha de pagamento por lote. Recebidas: '
+                         + ', '.join(os.path.basename(p) for p in folhas))
 
     # Lidos por extrair_lancamentos.py. Acumulam entre execuções para permitir
-    # subir PIX e BOL (ou Santander e Caixa) em momentos diferentes.
+    # subir arquivos do mesmo lote em momentos diferentes.
     #   MODALIDADES.json: {arquivo: 'PIX' | 'BOL' | 'FOLHA'}
     #   DETALHES.json:    {arquivo: {modalidade, banco, tipo, data, id}}
+    # ENVIO_ATUAL.json traz só os arquivos desta execução (--somente-envio).
     manifest_path = os.path.join(output, 'MODALIDADES.json')
     detalhes_path = os.path.join(output, 'DETALHES.json')
     modalidades = _ler_json(manifest_path)
@@ -351,21 +416,24 @@ def main():
     gravados = split_pdfs(arquivos, output, DATA_LOTE, detalhes) if arquivos else {}
     detalhes.update(gravados)
     modalidades.update({f: d['modalidade'] for f, d in gravados.items()})
-    total = len(gravados)
 
-    if args.folha:
-        print(f'\n=== FOLHA ({os.path.basename(args.folha)}) ===')
-        if os.path.exists(args.folha):
-            for _, filename in copiar_folha(args.folha, output, DATA_LOTE, args.folha_valor):
+    enviados = list(gravados)
+
+    for folha in folhas:
+        print(f'\n=== Folha de pagamento ({os.path.basename(folha)}) ===')
+        if os.path.exists(folha):
+            for _, filename in copiar_folha(folha, output, DATA_LOTE, args.folha_valor):
                 modalidades[filename] = 'FOLHA'
-                total += 1
+                enviados.append(filename)
         else:
-            print(f'  AVISO: arquivo não encontrado, pulando: {args.folha}')
+            print(f'  AVISO: arquivo não encontrado, pulando: {folha}')
 
+    total = len(enviados)
     if not total:
         raise SystemExit('ERRO: nenhum comprovante foi separado. Confira os arquivos selecionados.')
 
-    for path, dados in ((manifest_path, modalidades), (detalhes_path, detalhes)):
+    for path, dados in ((manifest_path, modalidades), (detalhes_path, detalhes),
+                        (os.path.join(output, 'ENVIO_ATUAL.json'), enviados)):
         with open(path, 'w', encoding='utf-8') as f:
             json.dump(dados, f, ensure_ascii=False, indent=2)
 

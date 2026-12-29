@@ -18,7 +18,7 @@ OUTPUT_JSON = (BASE_DIR / 'RELATORIO_CONTAS_PAGAS' / f'RELATORIO_CONTAS_{DATA_PA
                / f'LANCAMENTOS_MATCHED_{DATA_LOTE}.json')
 MODALIDADES_FILE = 'MODALIDADES.json'   # gravados por split_comprovantes.py
 DETALHES_FILE = 'DETALHES.json'         # banco, tipo e data de pagamento
-MODALIDADES = ('PIX', 'BOL', 'FOLHA')
+ENVIO_FILE = 'ENVIO_ATUAL.json'         # comprovantes do último envio
 
 # Favorecidos de retenções federais: o credor do título pode ser outro
 FAVORECIDOS_FEDERAIS = ('MINISTERIO_DA_FAZENDA', 'MINISTERIO_DA_PREVIDENCIA', 'RECEITA_FEDERAL')
@@ -492,6 +492,12 @@ def match_combinations(unmatched_c, unmatched_l):
             c['valor'], [l for l in candidates if l['_row'] not in reservados])
         if not combos and any(l['_row'] in reservados for l in candidates):
             combos, complete = _find_combinations(c['valor'], candidates)
+        if federal:
+            # A busca para em MAX_SOLUCOES: sem isto, somas por coincidência com outros
+            # credores podem esconder a combinação que só tem títulos federais.
+            primeiro, _ = _find_combinations(
+                c['valor'], [l for l in candidates if _is_federal(l['credor'])])
+            combos = (primeiro + [o for o in combos if o not in primeiro])[:MAX_SOLUCOES]
         if combos:
             found[c['filename']] = (c, combos, federal, complete)
 
@@ -621,22 +627,41 @@ def print_report(matched, unmatched_c, unmatched_l, auto=None, sugestoes=None):
 # Main
 # ---------------------------------------------------------------------------
 
-def _parse_modalidades(texto):
-    """'TODAS' ou lista separada por vírgula ('PIX,FOLHA') -> tupla de modalidades."""
-    itens = [t.strip().upper() for t in texto.split(',') if t.strip()]
-    if itens == ['TODAS']:
-        return MODALIDADES
-    if not itens or any(t not in MODALIDADES for t in itens):
-        raise argparse.ArgumentTypeError(f"use TODAS ou uma lista de {', '.join(MODALIDADES)}")
-    return tuple(t for t in MODALIDADES if t in itens)
+def carregar_confirmados(path, comprovantes, lancamentos, envio):
+    """Associações aprovadas pelo usuário em rodadas anteriores: {filename: [lançamentos]}.
+
+    Um comprovante reenviado (ou que não existe mais) é perguntado de novo, junto com
+    todos os que dividem títulos com ele, para permitir corrigir uma aprovação.
+    """
+    try:
+        salvos = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    existentes = {c['filename'] for c in comprovantes}
+    refazer = {f for f in salvos if f in envio or f not in existentes}
+    while True:
+        titulos = {t for f in refazer for t in salvos[f]}
+        novos = {f for f, ts in salvos.items() if f not in refazer and titulos & set(ts)}
+        if not novos:
+            break
+        refazer |= novos
+    confirmados = {}
+    for f, ts in salvos.items():
+        linhas = [l for l in lancamentos if l['lancamento'] in ts]
+        if f not in refazer and linhas:
+            confirmados[f] = linhas
+    if refazer:   # a aprovação antiga não pode voltar em um próximo envio
+        path.write_text(json.dumps({f: ts for f, ts in salvos.items() if f not in refazer},
+                                   ensure_ascii=False, indent=2), encoding='utf-8')
+    return confirmados
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--data-lote', default=DATA_LOTE, help='Data no formato DDMMAAAA')
     parser.add_argument('--data-pasta', default=DATA_PASTA, help='Data no formato AAAAMMDD')
-    parser.add_argument('--modalidade', default=MODALIDADES, type=_parse_modalidades,
-                        help='TODAS ou lista separada por virgula, ex: PIX,FOLHA')
+    parser.add_argument('--somente-envio', action='store_true',
+                        help='Restringe o resultado aos comprovantes do ultimo envio')
     args = parser.parse_args()
 
     data_lote = args.data_lote
@@ -667,24 +692,29 @@ def main():
     comprovantes = parse_comprovantes(comprovantes_dir) if comprovantes_dir.exists() else []
     print(f"    {len(comprovantes)} comprovantes encontrados")
 
-    # O cruzamento usa todos os comprovantes do lote (para que títulos pagos por
-    # outra modalidade não sejam oferecidos de novo); só o resultado é filtrado.
-    todas = args.modalidade == MODALIDADES
-    modalidade = 'TODAS' if todas else ','.join(args.modalidade)
-    if todas:
-        def selecionado(c):
-            return True
-    else:
-        def selecionado(c):
-            return c['modalidade'] in args.modalidade
-        n_sel = sum(1 for c in comprovantes if selecionado(c))
-        print(f"    Modalidade {modalidade}: {n_sel} comprovantes selecionados")
-        for m in args.modalidade:
-            if not any(c['modalidade'] == m for c in comprovantes):
-                print(f"    AVISO: nenhum comprovante {m} neste lote.")
-        sem_modalidade = [c['filename'] for c in comprovantes if not c['modalidade']]
-        if sem_modalidade:
-            print(f"    AVISO: modalidade não identificada (ignorados): {', '.join(sem_modalidade)}")
+    # O cruzamento usa todos os comprovantes do lote (para que títulos pagos em outro
+    # envio não sejam oferecidos de novo); só o resultado é filtrado.
+    envio = set()
+    if args.somente_envio:
+        try:
+            envio = set(json.loads((comprovantes_dir / ENVIO_FILE).read_text(encoding='utf-8')))
+        except (OSError, ValueError):
+            raise SystemExit('ERRO: envio atual nao encontrado. Clique em "Subir Comprovantes" primeiro.')
+
+    def selecionado(c):
+        return not args.somente_envio or c['filename'] in envio
+
+    if args.somente_envio:
+        print(f"    {sum(map(selecionado, comprovantes))} são do envio atual")
+
+    by_name = {c['filename']: c for c in comprovantes}
+    confirmados = carregar_confirmados(
+        output_json.with_name(f'CONFIRMADOS_{data_lote}.json'), comprovantes, lancamentos, envio)
+    if confirmados:
+        print(f"    {len(confirmados)} já confirmados por você em envios anteriores")
+        linhas = {l['_row'] for ls in confirmados.values() for l in ls}
+        lancamentos = [l for l in lancamentos if l['_row'] not in linhas]
+        comprovantes = [c for c in comprovantes if c['filename'] not in confirmados]
 
     # Com o PDF da folha no lote, os títulos de folha não são oferecidos a PIX/BOL
     folhas = [c for c in comprovantes if c['modalidade'] == 'FOLHA']
@@ -728,18 +758,19 @@ def main():
         unmatched_l = sorted(unmatched_l + [l for l in titulos_folha if l['_row'] not in usados],
                              key=lambda l: l['_row'])
 
-    by_name = {c['filename']: c for c in comprovantes}
+    matched.update(confirmados)
     matched   = {f: ls for f, ls in matched.items() if selecionado(by_name[f])}
     auto      = {f: ls for f, ls in auto.items() if selecionado(by_name[f])}
-    sugestoes = [s for s in sugestoes if selecionado(s['comprovante'])]
+    # A folha enviada antes volta a ser sugerida se um PIX deste envio a completa
+    sugestoes = [s for s in sugestoes if selecionado(s['comprovante'])
+                 or any(selecionado(p) for e in s.get('extras', []) for p in e)]
     em_sugestao = {p['filename'] for s in sugestoes for e in s.get('extras', []) for p in e}
     unmatched_c = [c for c in unmatched_c
                    if selecionado(c) and c['filename'] not in em_sugestao]
 
     print_report(matched, unmatched_c, unmatched_l, auto, sugestoes)
-    if not todas:
-        print(f"  Obs.: modalidade {modalidade} — títulos pagos por outras modalidades "
-              "aparecem como 'sem comprovante'.")
+    if args.somente_envio:
+        print("  Obs.: resultado somente do envio atual.")
 
     def lanc_json(l):
         return {'lancamento': l['lancamento'], 'credor': l['credor'], 'liquido': l['liquido']}
@@ -751,7 +782,7 @@ def main():
                 seen.add((fname, l['lancamento']))
                 pairs.append({'comprovante': fname, 'lancamento': l['lancamento']})
     result = {
-        'modalidade': modalidade,
+        'escopo': 'ENVIO' if args.somente_envio else 'LOTE',
         'pairs': pairs,
         'sugestoes': [
             {
