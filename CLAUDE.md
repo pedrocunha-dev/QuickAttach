@@ -229,7 +229,7 @@ JSON output:
 
 ## Melhorias pendentes
 
-**Unreleased (on `master` since 2026-12-29, after v1.3.0):** Caixa receipts, several PDFs per modality and modality checkboxes. Parsing tested with one real sample of each Caixa layout; matching only with synthetic títulos.
+**Unreleased (on `master` since 2026-12-29, after v1.3.0):** Caixa receipts, several PDFs per modality and modality checkboxes. One real sample of each Caixa layout (PIX, boleto, DARF) parsed and matched to the right título on the real SIENGE (read-only); upload of Caixa receipts not tested.
 
 **Not yet verified on the real SIENGE (released in v1.3.0):** waiting for the Adicionar button, retries and final summary in `sienge_anexar.py` (simulated SIENGE only); upload of the folha PDF; municipal combinations (synthetic data only).
 
@@ -365,6 +365,8 @@ frame.evaluate(f'''
 Read current value via `frame.evaluate('document.getElementById("id").value')` — never `get_attribute('value')`.
 
 **Never press Enter in the Contas Pagas form:** it triggers *Visualizar* and opens a report with the default dates. Tab alone loads the empresa name; `fill_form()` waits for it and aborts if the code is invalid.
+
+**Reports are stored per server session:** two reports generated at the same time in one session return the same PDF. `extrair_lancamentos.py` aborts when the report has no título paid on the batch date.
 
 ### Padrão IS_request / lupas
 

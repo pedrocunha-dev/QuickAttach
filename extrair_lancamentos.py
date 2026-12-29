@@ -586,6 +586,12 @@ def main():
     for row, l in enumerate(lancamentos):
         l['_row'] = row
     print(f"    {len(lancamentos)} lançamentos extraídos")
+    # O SIENGE pode devolver o relatório de outra consulta feita na mesma sessão
+    datas = {re.sub(r'\D', '', l['data_pagto'] or '') for l in lancamentos}
+    if lancamentos and data_lote not in datas:
+        raise SystemExit('ERRO: o relatorio do SIENGE nao e da data do lote '
+                         f"(veio {', '.join(sorted({l['data_pagto'] or '?' for l in lancamentos}))}). "
+                         'Clique em "Emitir Relatorio" novamente.')
 
     print(f"[2] Lendo comprovantes: {comprovantes_dir.name}/")
     comprovantes = parse_comprovantes(comprovantes_dir) if comprovantes_dir.exists() else []
