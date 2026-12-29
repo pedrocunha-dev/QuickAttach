@@ -85,7 +85,7 @@ Publishing creates a **public** GitHub Release — only do it when the user asks
    - Permanent link, always the newest release: `https://github.com/pedrocunha-dev/QuickAttach/releases/latest/download/AnexaFacil-Setup.exe` (the old link ending in `QuickAttach-Setup.exe` stops working once 1.4.0 is out)
 7. Remind the user: the installer is not code-signed, so Windows SmartScreen may warn ("More info" -> "Run anyway"). Installing over an older version keeps the client's data and credentials (`%USERPROFILE%\QuickAttach` is renamed to `AnexaFacil` on first start).
 
-Published: v1.1.0 (2026-12-26, SIENGE "Título" field fix + Windows app), v1.2.0 (2026-12-26, title combinations, federal retentions, review dialog, modality selection), v1.2.1 (2026-12-28, frozen page at the FIN menu, repeated título in the review dialog), v1.3.0 (2026-12-28, Folha de Pagamento, municipal retentions, upload retries and final summary, no more wrong first report).
+Published: v1.1.0 (2026-12-26, SIENGE "Título" field fix + Windows app), v1.2.0 (2026-12-26, title combinations, federal retentions, review dialog, modality selection), v1.2.1 (2026-12-28, frozen page at the FIN menu, repeated título in the review dialog), v1.3.0 (2026-12-28, Folha de Pagamento, municipal retentions, upload retries and final summary, no more wrong first report), v1.4.0 (2026-12-29, renamed to Anexa Fácil, new interface, Notas e Recibos module, Caixa receipts, automatic type identification, client manual).
 
 ## Running
 
@@ -279,7 +279,7 @@ JSON output:
 
 ## Melhorias pendentes
 
-**Unreleased (on `master` since 2026-12-29, after v1.3.0; will be 1.4.0):** new name and data folder, new interface, Notas e Recibos module, Caixa receipts, automatic type identification with a single file list, results restricted to the current upload, saved approvals, and the credor check in the exact-value pass. One real sample of each Caixa layout (PIX, boleto, DARF) parsed and matched to the right título on the real SIENGE (read-only); upload of Caixa receipts not tested.
+**Released in v1.4.0:** new name and data folder, new interface, Notas e Recibos module, Caixa receipts, automatic type identification with a single file list, results restricted to the current upload, saved approvals, and the credor check in the exact-value pass. One real sample of each Caixa layout (PIX, boleto, DARF) parsed and matched to the right título on the real SIENGE (read-only); upload of Caixa receipts not tested.
 
 **Verified for 1.4.0:** report emission, download and merge of a whole week on the real SIENGE (read-only), each step run separately; Windows build, window and upgrade over v1.3.0 in the workflow. The notas routine was also run from the real window (Linux) in one go, with a fresh login. **Not verified:** the installer on a PC without WebView2; upload of receipts from the new interface.
 
