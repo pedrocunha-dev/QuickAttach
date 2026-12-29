@@ -8,7 +8,7 @@ In civil construction projects, dozens of payments are made every month to suppl
 
 QuickAttach automates the entire workflow end-to-end:
 
-1. **Split** — Takes multi-page PIX and boleto receipt PDFs from Santander and splits them into individual files with standardized names.
+1. **Split** — Takes PIX, boleto and DARF receipt PDFs from Santander and Caixa Econômica Federal and splits them into individual files with standardized names.
 2. **Report** — Logs into SIENGE, generates the *Contas Pagas* (Paid Accounts) report for the given period, and downloads it as a PDF.
 3. **Match** — Parses the SIENGE report and matches each receipt file to its corresponding financial entry (*lançamento*) using the net payment value, with name-similarity disambiguation for duplicates.
 4. **Attach** — Navigates to each matched entry in SIENGE and uploads the receipt as an attachment.

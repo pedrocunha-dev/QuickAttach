@@ -23,7 +23,7 @@ PYTHON = sys.executable
 SCRIPTS = ('split_comprovantes', 'sienge_relatorio', 'extrair_lancamentos', 'sienge_anexar')
 
 _log_q: queue.Queue = queue.Queue()
-_pdf_paths: dict = {}    # tipo ('PIX', 'BOL', 'FOLHA') -> PDF selecionado
+_pdf_paths: dict = {}    # tipo ('PIX', 'BOL', 'FOLHA') -> lista de PDFs selecionados
 
 # Widget refs (preenchidos por build_ui)
 root: tk.Tk = None
@@ -32,7 +32,7 @@ btn_relatorio: ttk.Button = None
 btn_anexar: ttk.Button = None
 date_entry: ttk.Entry = None
 empresa_entry: ttk.Entry = None
-modalidade_var: tk.StringVar = None
+modalidade_vars: dict = {}   # tipo -> tk.BooleanVar
 pdf_labels: dict = {}
 _folha_valor: str = ''   # total da folha, ex: '45000,00'
 log_text: scrolledtext.ScrolledText = None
@@ -262,38 +262,74 @@ def _obter_valor_folha(path: str) -> str:
     return valor
 
 
+MODALIDADES = {'PIX': 'PIX', 'BOL': 'Boletos', 'FOLHA': 'Folha de Pagamento'}
+
+
+def _modalidades_marcadas() -> list:
+    return [t for t in MODALIDADES if modalidade_vars[t].get()]
+
+
+def _desc_modalidades(tipos: list) -> str:
+    return 'Todas' if len(tipos) == len(MODALIDADES) else ' + '.join(MODALIDADES[t] for t in tipos)
+
+
+def _data_dos_arquivos(paths: list) -> str:
+    """Data (DD/MM/AAAA) pelo nome dos arquivos (DDMMAAAA) ou pelo conteúdo (Caixa)."""
+    for path in paths:
+        m = re.search(r'(?<!\d)(\d{2})(\d{2})(20\d{2})(?!\d)', os.path.basename(path))
+        if m:
+            dd, mm, yyyy = m.groups()
+            try:
+                date(int(yyyy), int(mm), int(dd))
+                return f'{dd}/{mm}/{yyyy}'
+            except ValueError:
+                pass   # 8 dígitos que não são uma data
+    from split_comprovantes import detectar_data_caixa
+    for path in paths:
+        d = detectar_data_caixa(path)
+        if d:
+            return f'{d[:2]}/{d[2:4]}/{d[4:]}'
+    return ''
+
+
 def select_pdf(tipo: str) -> None:
     global _folha_valor
-    path = filedialog.askopenfilename(
-        title=f'Selecionar comprovante {MODALIDADES[tipo]}',
-        filetypes=[('PDF', '*.pdf'), ('Todos os ficheiros', '*.*')],
-        initialdir=str(BASE_DIR),
-    )
-    if not path:
-        return
-    basename = os.path.basename(path)
-    _pdf_paths[tipo] = path
-    texto = basename
+    opcoes = {
+        'title': f'Selecionar comprovantes: {MODALIDADES[tipo]}',
+        'filetypes': [('PDF', '*.pdf'), ('Todos os ficheiros', '*.*')],
+        'initialdir': str(BASE_DIR),
+    }
     if tipo == 'FOLHA':
-        _folha_valor = _obter_valor_folha(path)
+        path = filedialog.askopenfilename(**opcoes)
+        paths = [path] if path else []
+    else:
+        paths = list(filedialog.askopenfilenames(**opcoes))
+    if not paths:
+        return
+    atuais = _pdf_paths.get(tipo, [])
+    if tipo != 'FOLHA' and any(p not in atuais for p in paths) and atuais:
+        # Santander e Caixa podem estar em pastas diferentes
+        if messagebox.askyesno(
+                'Adicionar arquivos',
+                f'Já há {len(atuais)} arquivo(s) de {MODALIDADES[tipo]} selecionado(s).\n\n'
+                'Sim: adicionar os novos aos já selecionados.\n'
+                'Não: usar somente os novos.', parent=root):
+            paths = atuais + [p for p in paths if p not in atuais]
+    _pdf_paths[tipo] = paths
+    texto = os.path.basename(paths[0]) if len(paths) == 1 else f'{len(paths)} arquivos selecionados'
+    if tipo == 'FOLHA':
+        _folha_valor = _obter_valor_folha(paths[0])
         if _folha_valor:
-            texto = f"{_fmt_valor(float(_folha_valor.replace(',', '.')))} - {basename}"
+            texto = f"{_fmt_valor(float(_folha_valor.replace(',', '.')))} - {texto}"
     pdf_labels[tipo].configure(text=texto, foreground='#2c3e50')
-    # Auto-preenche data a partir do nome do arquivo (DDMMAAAA)
-    m = re.search(r'(?<!\d)(\d{2})(\d{2})(20\d{2})(?!\d)', basename)
-    if m:
-        dd, mm, yyyy = m.groups()
-        try:
-            date(int(yyyy), int(mm), int(dd))
-        except ValueError:
-            return   # 8 dígitos que não são uma data
+    data = _data_dos_arquivos(paths)
+    if data:
+        anterior = date_entry.get().strip()
+        if data != anterior and any(p for t, p in _pdf_paths.items() if t != tipo):
+            _append_log(f'  Obs.: a data do lote mudou de {anterior} para {data} por causa do arquivo '
+                        f'de {MODALIDADES[tipo]}. Confira antes de continuar.')
         date_entry.delete(0, 'end')
-        date_entry.insert(0, f'{dd}/{mm}/{yyyy}')
-
-
-MODALIDADES = {'TODAS': 'Todas', 'PIX': 'Somente PIX', 'BOL': 'Somente Boletos',
-               'FOLHA': 'Folha de Pagamento'}
-TIPOS_PDF = ('PIX', 'BOL', 'FOLHA')
+        date_entry.insert(0, data)
 
 
 def _matched_json(data_lote: str, data_pasta: str) -> Path:
@@ -311,24 +347,28 @@ def subir_comprovantes() -> None:
     if not data_lote:
         messagebox.showerror('Data inválida', 'Use o formato DD/MM/AAAA  (ex: 20/04/2026).')
         return
-    modalidade = modalidade_var.get()
-    pdfs = {t: _pdf_paths[t] for t in TIPOS_PDF
-            if _pdf_paths.get(t) and modalidade in ('TODAS', t)}
+    tipos = _modalidades_marcadas()
+    if not tipos:
+        messagebox.showerror('Modalidade', 'Marque pelo menos uma modalidade (PIX, Boletos ou Folha).')
+        return
+    pdfs = {t: _pdf_paths[t] for t in tipos if _pdf_paths.get(t)}
     if not pdfs:
-        msg = {'TODAS': 'Selecione pelo menos um PDF (PIX, BOL ou FOLHA).',
-               'PIX': 'Modalidade "Somente PIX": selecione o PDF de PIX.',
-               'BOL': 'Modalidade "Somente Boletos": selecione o PDF de BOL.',
-               'FOLHA': 'Modalidade "Folha de Pagamento": selecione o PDF da folha.'}[modalidade]
-        messagebox.showerror('Sem arquivo', msg)
+        messagebox.showerror('Sem arquivo', 'Selecione o PDF de pelo menos uma das modalidades '
+                                            f'marcadas ({_desc_modalidades(tipos)}).')
         return
 
     cmd = _script_cmd('split_comprovantes', '--data-lote', data_lote, '--data-pasta', data_pasta)
-    for tipo, path in pdfs.items():
-        cmd += [f'--{tipo.lower()}', path]
+    for tipo, paths in pdfs.items():
+        cmd += [f'--{tipo.lower()}', *paths]
     if 'FOLHA' in pdfs and _folha_valor:
         cmd += ['--folha-valor', _folha_valor]
 
-    _append_log(f'=== Subir Comprovantes ({MODALIDADES[modalidade]}) — {date_str} ===')
+    _append_log(f'=== Subir Comprovantes ({_desc_modalidades(tipos)}) — {date_str} ===')
+    for t in MODALIDADES:
+        if t in tipos and t not in pdfs:
+            _append_log(f'  Obs.: {MODALIDADES[t]} está marcado, mas sem arquivo selecionado.')
+        elif t not in tipos and _pdf_paths.get(t):
+            _append_log(f'  Obs.: {MODALIDADES[t]} não está marcado; o arquivo selecionado não será usado.')
     _run_chain([cmd], 'Subir Comprovantes',
                on_complete=lambda rc: _apply_state(1 if rc == 0 else 0))
 
@@ -348,12 +388,15 @@ def emitir_relatorio() -> None:
         '--empresa', empresa,
         '--data-pasta', data_pasta,
     )
-    modalidade = modalidade_var.get()
+    tipos = _modalidades_marcadas()
+    if not tipos:
+        messagebox.showerror('Modalidade', 'Marque pelo menos uma modalidade (PIX, Boletos ou Folha).')
+        return
     cmd_ext = _script_cmd(
         'extrair_lancamentos',
         '--data-lote', data_lote,
         '--data-pasta', data_pasta,
-        '--modalidade', modalidade,
+        '--modalidade', ','.join(tipos),
     )
 
     def _done(rc: int) -> None:
@@ -361,7 +404,7 @@ def emitir_relatorio() -> None:
             revisar_sugestoes(_matched_json(data_lote, data_pasta))
         _apply_state(2 if rc == 0 else 1)
 
-    _append_log(f'=== Emitir Relatório + Matching ({MODALIDADES[modalidade]}) — {date_str} ===')
+    _append_log(f'=== Emitir Relatório + Matching ({_desc_modalidades(tipos)}) — {date_str} ===')
     _run_chain([cmd_rel, cmd_ext], 'Emitir Relatório', on_complete=_done)
 
 
@@ -515,7 +558,7 @@ def anexar_comprovantes() -> None:
 
 def build_ui() -> tk.Tk:
     global root, btn_subir, btn_relatorio, btn_anexar
-    global date_entry, empresa_entry, modalidade_var
+    global date_entry, empresa_entry
     global log_text, status_var
 
     root = tk.Tk()
@@ -536,6 +579,7 @@ def build_ui() -> tk.Tk:
     style.configure('TLabelframe.Label', background='#ecf0f1', font=('Helvetica', 9, 'bold'))
     style.configure('TFrame', background='#ecf0f1')
     style.configure('TLabel', background='#ecf0f1')
+    style.configure('TCheckbutton', background='#ecf0f1')
     style.configure('TButton', font=('Helvetica', 9))
     style.configure('Action.TButton', font=('Helvetica', 10, 'bold'), padding=6)
 
@@ -565,13 +609,13 @@ def build_ui() -> tk.Tk:
     empresa_entry.insert(0, '12')
     empresa_entry.grid(row=0, column=3, padx=4)
 
-    ttk.Label(cfg, text='Modalidade:').grid(row=1, column=0, sticky='w', padx=4, pady=(6, 0))
-    modalidade_var = tk.StringVar(value='TODAS')
+    ttk.Label(cfg, text='Modalidades:').grid(row=1, column=0, sticky='w', padx=4, pady=(6, 0))
     mod_row = ttk.Frame(cfg)
     mod_row.grid(row=1, column=1, columnspan=3, sticky='w', pady=(6, 0))
-    for valor, texto in MODALIDADES.items():
-        ttk.Radiobutton(mod_row, text=texto, value=valor,
-                        variable=modalidade_var).pack(side='left', padx=(4, 12))
+    for tipo, texto in MODALIDADES.items():
+        modalidade_vars[tipo] = tk.BooleanVar(value=True)
+        ttk.Checkbutton(mod_row, text=texto,
+                        variable=modalidade_vars[tipo]).pack(side='left', padx=(4, 12))
 
     # ── Área em duas colunas ─────────────────────────────────────────────────
     cols = ttk.Frame(root, padding='8 0')
@@ -586,11 +630,12 @@ def build_ui() -> tk.Tk:
     ttk.Label(
         cf,
         text='⚠  Selecione apenas arquivos de uma única\n'
-             '    data (ex: 20/04/2026).',
+             '    data (ex: 20/04/2026). Santander e Caixa;\n'
+             '    PIX e BOL aceitam vários PDFs. DARF: em BOL.',
         foreground='#c0392b', justify='left', font=('Helvetica', 9),
     ).pack(anchor='w', pady=(0, 10))
 
-    for tipo in TIPOS_PDF:
+    for tipo in MODALIDADES:
         row = ttk.Frame(cf)
         row.pack(fill='x', pady=3)
         ttk.Label(row, text=f'{tipo}:', width=7, font=('Helvetica', 9, 'bold')).pack(side='left')

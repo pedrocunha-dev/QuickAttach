@@ -16,7 +16,9 @@ RELATORIO_PDF = (BASE_DIR / 'RELATORIO_CONTAS_PAGAS' / f'RELATORIO_CONTAS_{DATA_
                  / f'RELATORIO_CONTAS_PAGAS_{DATA_LOTE}.pdf')
 OUTPUT_JSON = (BASE_DIR / 'RELATORIO_CONTAS_PAGAS' / f'RELATORIO_CONTAS_{DATA_PASTA}'
                / f'LANCAMENTOS_MATCHED_{DATA_LOTE}.json')
-MODALIDADES_FILE = 'MODALIDADES.json'   # gravado por split_comprovantes.py
+MODALIDADES_FILE = 'MODALIDADES.json'   # gravados por split_comprovantes.py
+DETALHES_FILE = 'DETALHES.json'         # banco, tipo e data de pagamento
+MODALIDADES = ('PIX', 'BOL', 'FOLHA')
 
 # Favorecidos de retenções federais: o credor do título pode ser outro
 FAVORECIDOS_FEDERAIS = ('MINISTERIO_DA_FAZENDA', 'MINISTERIO_DA_PREVIDENCIA', 'RECEITA_FEDERAL')
@@ -107,7 +109,8 @@ def _pix_pessoa_fisica(path):
             text = pdf.pages[0].extract_text() or ''
     except Exception:
         return False
-    m = re.search(r'Dados do recebedor(.*?)Dados do pagador', text, re.DOTALL)
+    m = (re.search(r'Dados do recebedor(.*?)Dados do pagador', text, re.DOTALL)      # Santander
+         or re.search(r'\nDestino\s*\n(.*?)Instituição', text, re.DOTALL))            # Caixa
     if not m or re.search(r'/\d{4}-\d{2}', m.group(1)):
         return False
     return bool(re.search(r'[\d*]{3}\.[\d*]{3}\.[\d*]{3}-[\d*]{2}', m.group(1)))
@@ -136,6 +139,10 @@ def parse_comprovantes(directory):
         modalidades = json.loads(manifest_path.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         modalidades = {}
+    try:
+        detalhes = json.loads((directory / DETALHES_FILE).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        detalhes = {}
     comprovantes = []
     for f in sorted(directory.glob('COMPROVANTE-*.pdf')):
         m = re.fullmatch(rf'COMPROVANTE-(\d{{8}})-(?:([\d,]+)-)?{FOLHA_NOME}\.pdf', f.name)
@@ -167,6 +174,7 @@ def parse_comprovantes(directory):
             'idx':       idx,
             'total':     total,
             'modalidade': modalidades.get(f.name) or _modalidade_por_conteudo(f),
+            'data_pagto': detalhes.get(f.name, {}).get('data'),   # DDMMAAAA; só Caixa
         })
     return comprovantes
 
@@ -375,6 +383,27 @@ def match_folha(folhas, titulos, pix_livres):
     return auto, sugestoes, sem_match
 
 
+def match_fora_da_data(fora, unmatched_l):
+    """Comprovantes pagos em data diferente da do lote x títulos que sobraram.
+
+    O relatório só traz títulos da data do lote, então qualquer coincidência aqui
+    é apenas sugestão. Retorna (sugestoes, sem_match).
+    """
+    matched, resto, livres = match(unmatched_l, fora)
+    auto, combinacoes, sem_match = match_combinations(resto, livres)
+    by_name = {c['filename']: c for c in fora}
+    sugestoes = [{'comprovante': by_name[f], 'opcoes': [[l] for l in ls], 'motivo': ''}
+                 for f, ls in matched.items()]
+    sugestoes += [{'comprovante': by_name[f], 'opcoes': [ls], 'motivo': ''}
+                  for f, ls in auto.items()]
+    sugestoes += combinacoes
+    for s in sugestoes:
+        d = s['comprovante']['data_pagto']
+        aviso = f'pago em {d[:2]}/{d[2:4]}/{d[4:]}, fora da data do lote'
+        s['motivo'] = f"{aviso}; {s['motivo']}" if s['motivo'] else aviso
+    return sugestoes, sem_match
+
+
 def match_combinations(unmatched_c, unmatched_l):
     """Etapa extra: comprovantes sem título x soma de 2+ títulos pendentes.
 
@@ -522,12 +551,22 @@ def print_report(matched, unmatched_c, unmatched_l, auto=None, sugestoes=None):
 # Main
 # ---------------------------------------------------------------------------
 
+def _parse_modalidades(texto):
+    """'TODAS' ou lista separada por vírgula ('PIX,FOLHA') -> tupla de modalidades."""
+    itens = [t.strip().upper() for t in texto.split(',') if t.strip()]
+    if itens == ['TODAS']:
+        return MODALIDADES
+    if not itens or any(t not in MODALIDADES for t in itens):
+        raise argparse.ArgumentTypeError(f"use TODAS ou uma lista de {', '.join(MODALIDADES)}")
+    return tuple(t for t in MODALIDADES if t in itens)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--data-lote', default=DATA_LOTE, help='Data no formato DDMMAAAA')
     parser.add_argument('--data-pasta', default=DATA_PASTA, help='Data no formato AAAAMMDD')
-    parser.add_argument('--modalidade', default='TODAS', choices=['TODAS', 'PIX', 'BOL', 'FOLHA'],
-                        help='Restringe o resultado aos comprovantes desta modalidade')
+    parser.add_argument('--modalidade', default=MODALIDADES, type=_parse_modalidades,
+                        help='TODAS ou lista separada por virgula, ex: PIX,FOLHA')
     args = parser.parse_args()
 
     data_lote = args.data_lote
@@ -554,17 +593,19 @@ def main():
 
     # O cruzamento usa todos os comprovantes do lote (para que títulos pagos por
     # outra modalidade não sejam oferecidos de novo); só o resultado é filtrado.
-    modalidade = args.modalidade
-    if modalidade == 'TODAS':
+    todas = args.modalidade == MODALIDADES
+    modalidade = 'TODAS' if todas else ','.join(args.modalidade)
+    if todas:
         def selecionado(c):
             return True
     else:
         def selecionado(c):
-            return c['modalidade'] == modalidade
+            return c['modalidade'] in args.modalidade
         n_sel = sum(1 for c in comprovantes if selecionado(c))
         print(f"    Modalidade {modalidade}: {n_sel} comprovantes selecionados")
-        if not n_sel:
-            print(f"    AVISO: nenhum comprovante {modalidade} neste lote.")
+        for m in args.modalidade:
+            if not any(c['modalidade'] == m for c in comprovantes):
+                print(f"    AVISO: nenhum comprovante {m} neste lote.")
         sem_modalidade = [c['filename'] for c in comprovantes if not c['modalidade']]
         if sem_modalidade:
             print(f"    AVISO: modalidade não identificada (ignorados): {', '.join(sem_modalidade)}")
@@ -575,19 +616,29 @@ def main():
                      if folhas and FOLHA_CREDOR in _sanitize(l['credor'])]
     folha_ids = {l['_row'] for l in titulos_folha}
 
+    fora = [c for c in comprovantes if c.get('data_pagto') not in (None, data_lote)]
+    nomes_fora = {c['filename'] for c in fora}
+
     print("[3] Cruzando por valor líquido...")
     matched, unmatched_c, unmatched_l = match(
         [l for l in lancamentos if l['_row'] not in folha_ids],
-        [c for c in comprovantes if c['modalidade'] != 'FOLHA'])
+        [c for c in comprovantes
+         if c['modalidade'] != 'FOLHA' and c['filename'] not in nomes_fora])
 
     print("[4] Procurando combinações de títulos para comprovantes sem match...")
     auto, sugestoes, unmatched_c = match_combinations(unmatched_c, unmatched_l)
     used_rows = {l['_row'] for combo in auto.values() for l in combo}
     unmatched_l = [l for l in unmatched_l if l['_row'] not in used_rows]
 
+    if fora:
+        print(f"    {len(fora)} comprovante(s) com data diferente da do lote: só com confirmação")
+        fora_sug, fora_sem = match_fora_da_data(fora, unmatched_l)
+        sugestoes = sugestoes + fora_sug
+        unmatched_c = unmatched_c + fora_sem
+
     if folhas:
         # PIX a pessoas físicas que não foram associados automaticamente a outro título
-        associados = set(matched) | set(auto)
+        associados = set(matched) | set(auto) | nomes_fora
         pix_livres = [c for c in comprovantes
                       if c['modalidade'] == 'PIX' and c['filename'] not in associados
                       and _pix_pessoa_fisica(comprovantes_dir / c['filename'])]
@@ -609,7 +660,7 @@ def main():
                    if selecionado(c) and c['filename'] not in em_sugestao]
 
     print_report(matched, unmatched_c, unmatched_l, auto, sugestoes)
-    if modalidade != 'TODAS':
+    if not todas:
         print(f"  Obs.: modalidade {modalidade} — títulos pagos por outras modalidades "
               "aparecem como 'sem comprovante'.")
 

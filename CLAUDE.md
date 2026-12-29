@@ -202,7 +202,13 @@ Suggestions carry `extras` (parallel to `opcoes`): the PIX that complete each op
 
 This repository is public: never put real client data (names, amounts, títulos, PDFs) in code, docs or commit messages.
 
-**Modalidade** (`--modalidade TODAS|PIX|BOL|FOLHA`): `split_comprovantes.py` records each file's type in `COMPROVANTES_SEP_{AAAAMMDD}/MODALIDADES.json` (merged across runs; content sniffing is the fallback for older batches). Matching always runs on *all* comprovantes of the batch, so títulos paid by another modality are not offered again; only the output (`pairs`, `sugestoes`, `unmatched_comprovantes`) is filtered.
+**Caixa Econômica Federal**: `split_comprovantes.ler_caixa()` recognizes Caixa pages by content (PIX, boleto, and arrecadação such as DARF); anything else is parsed as Santander. The **modality is always the field the user chose** (`--pix` / `--bol`), so a DARF counts as BOL when selected there. Caixa issues one PDF per receipt, without a date in the file name, so `--pix` and `--bol` accept several paths and mix banks. Rules:
+- boleto name = razão social of the cedente (fallback: nome fantasia); DARF name = convênio ("Receita Federal do Brasil", which triggers the federal rule);
+- PIX whose situação is not EFETIVADA is ignored; the same payment selected twice counts once (`id` = operation code, or hash of the page text);
+- a receipt paid on a date other than the batch date is never paired automatically: `match_fora_da_data()` only offers it as a suggestion;
+- `DETALHES.json` (next to `MODALIDADES.json`) stores banco, tipo, data and id. File names always use the batch date; a new payment with the same (valor, nome) as an already split one continues the `_XDEY` numbering instead of overwriting it.
+
+**Modalidade** (`--modalidade TODAS` or a comma-separated list, e.g. `PIX,FOLHA`; checkboxes in the app): `split_comprovantes.py` records each file's type in `COMPROVANTES_SEP_{AAAAMMDD}/MODALIDADES.json` (merged across runs; content sniffing is the fallback for older batches). Matching always runs on *all* comprovantes of the batch, so títulos paid by another modality are not offered again; only the output (`pairs`, `sugestoes`, `unmatched_comprovantes`) is filtered.
 
 JSON output:
 ```json
@@ -222,6 +228,8 @@ JSON output:
 ---
 
 ## Melhorias pendentes
+
+**Unreleased (on `master` since 2026-12-29, after v1.3.0):** Caixa receipts, several PDFs per modality and modality checkboxes. Parsing tested with one real sample of each Caixa layout; matching only with synthetic títulos.
 
 **Not yet verified on the real SIENGE (released in v1.3.0):** waiting for the Adicionar button, retries and final summary in `sienge_anexar.py` (simulated SIENGE only); upload of the folha PDF; municipal combinations (synthetic data only).
 
