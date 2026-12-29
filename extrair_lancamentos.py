@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pdfplumber
 
-BASE_DIR = Path.home() / 'QuickAttach'
+from config import pasta_dados
+
+BASE_DIR = pasta_dados()
 DATA_PASTA = '20260420'    # AAAAMMDD
 DATA_LOTE = '20042026'
 COMPROVANTES_DIR = BASE_DIR / 'COMPROVANTES_SEPARADOS' / f'COMPROVANTES_SEP_{DATA_PASTA}'

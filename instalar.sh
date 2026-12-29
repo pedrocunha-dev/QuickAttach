@@ -14,7 +14,7 @@ echo ""
 
 # ── 1. Dependências Python ───────────────────────────────────────────────────
 echo "[1/3] Instalando dependências Python..."
-"$PYTHON" -m pip install --quiet --upgrade pymupdf playwright requests pdfplumber
+"$PYTHON" -m pip install --quiet --upgrade pymupdf playwright requests pdfplumber zxing-cpp
 echo "      OK"
 
 # ── 2. Browser Playwright ────────────────────────────────────────────────────

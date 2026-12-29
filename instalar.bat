@@ -49,7 +49,7 @@ echo.
 
 :: ── 1. Dependencias Python ───────────────────────────────────────────────────
 echo [2/4] Instalando dependencias Python...
-python -m pip install --quiet --upgrade pymupdf playwright requests pdfplumber
+python -m pip install --quiet --upgrade pymupdf playwright requests pdfplumber zxing-cpp
 if errorlevel 1 goto :erro
 echo       OK
 echo.

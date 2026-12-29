@@ -6,91 +6,17 @@ import time
 from pathlib import Path
 from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
 
+from config import pasta_dados
 from navegador import launch_browser, new_context
+from sienge_comum import SIENGE_URL, login_sienge, read_credentials
 
-BASE_DIR = Path.home() / 'QuickAttach'
+BASE_DIR = pasta_dados()
 DATA_INICIO = '20/04/2026'
 DATA_FIM = '20/04/2026'
 EMPRESA_CD = '12'
 DATA_PASTA = '20260420'    # AAAAMMDD
-SIENGE_URL = 'https://escolengenharia.sienge.com.br/sienge/'
 MENU_TIMEOUT = 30000       # ms por clique no menu
 MENU_TENTATIVAS = 3
-
-
-def _find_credentials():
-    """Procura sienge_credentials.json na pasta dos scripts e depois em BASE_DIR."""
-    for d in (Path(__file__).parent, BASE_DIR):
-        p = d / 'sienge_credentials.json'
-        if p.exists():
-            return p
-    raise SystemExit(
-        'ERRO: sienge_credentials.json nao encontrado. Crie o arquivo em '
-        f'{Path(__file__).parent} com {{"login": "...", "senha": "..."}}'
-    )
-
-
-def read_credentials():
-    creds = json.loads(_find_credentials().read_text(encoding='utf-8'))
-    return creds['login'], creds['senha']
-
-
-def login_sienge(page, login, senha):
-    print('[1] Abrindo SIENGE...')
-    page.goto(SIENGE_URL, timeout=30000)
-    try:
-        page.wait_for_selector('input[name="username"], #username', timeout=15000)
-    except:
-        time.sleep(5)
-
-    for sel in ['input[name="username"]', '#username']:
-        try:
-            if page.query_selector(sel):
-                page.fill(sel, login); break
-        except: pass
-
-    for sel in ['button[type="submit"]', 'button:has-text("Entrar")']:
-        try:
-            if page.query_selector(sel):
-                page.click(sel); break
-        except: pass
-
-    try:
-        page.wait_for_selector('input[type="password"]', timeout=10000)
-    except:
-        time.sleep(3)
-    for sel in ['input[type="password"]']:
-        try:
-            if page.query_selector(sel):
-                page.fill(sel, senha)
-                page.click('button[type="submit"]')
-                break
-        except: pass
-
-    print('[2] Aguardando login/MFA (complete no browser se solicitado)...')
-    if 'multifactor-authentication' in page.url:
-        print('  MFA detectado — complete a verificacao no browser e aguarde.')
-
-    # Aguarda navegação para qualquer URL fora do domínio login.sienge.com.br
-    try:
-        page.wait_for_url(
-            lambda url: (
-                'escolengenharia.sienge.com.br' in url and
-                'login.sienge.com.br' not in url
-            ),
-            timeout=600000,
-        )
-    except Exception as e:
-        print(f'  wait_for_url falhou: {e}')
-
-    print(f'  Login OK! ({page.url[:80]})')
-    for _ in range(20):
-        time.sleep(2)
-        try:
-            if 'Olá' in page.inner_text('body'): break
-        except: pass
-    time.sleep(2)
-    return page
 
 
 def _open_menu(page):

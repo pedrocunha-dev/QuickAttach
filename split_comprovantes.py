@@ -6,7 +6,7 @@ import re
 import os
 import shutil
 import unicodedata
-from pathlib import Path
+from config import pasta_dados
 
 
 def sanitize(name):
@@ -385,7 +385,7 @@ def main():
     parser.add_argument('--data-pasta', default='20260420', help='Data no formato AAAAMMDD')
     args = parser.parse_args()
 
-    base = str(Path.home() / 'QuickAttach')
+    base = str(pasta_dados())
     DATA_LOTE = args.data_lote
     DATA_PASTA = args.data_pasta
 

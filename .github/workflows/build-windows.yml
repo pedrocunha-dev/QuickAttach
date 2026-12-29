@@ -20,7 +20,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install dependencies
-        run: python -m pip install pymupdf playwright requests pdfplumber pyinstaller
+        run: python -m pip install pymupdf playwright requests pdfplumber zxing-cpp pyinstaller
 
       - name: Build QuickAttach.exe
         run: >
