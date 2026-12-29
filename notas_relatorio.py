@@ -3,7 +3,7 @@ import argparse
 import re
 import tempfile
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 from playwright.sync_api import TimeoutError as PWTimeout, sync_playwright
 
@@ -51,7 +51,9 @@ def emitir(ctx, page, inicio, fim, empresa):
     _preencher(page, frame, inicio, fim, empresa)
 
     urls = []
-    ctx.on('response', lambda r: urls.append(r.url) if 'viewReportSPW' in r.url and r.ok else None)
+    # Só o caminho: a página de espera leva o endereço do relatório como parâmetro
+    ctx.on('response', lambda r: urls.append(r.url)
+           if 'viewReportSPW' in urlsplit(r.url).path and r.ok else None)
     try:
         with ctx.expect_page(timeout=30000) as info:
             frame.click('input[value="Visualizar"]')
