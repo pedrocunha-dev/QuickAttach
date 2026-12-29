@@ -104,7 +104,7 @@ def abrir(caminho):
         raise ValueError('protegido por senha')
     if not len(doc):
         doc.close()
-        raise ValueError('sem paginas')
+        raise ValueError('sem páginas')
     return doc
 
 
@@ -127,22 +127,27 @@ def classificar(caminho, nome):
         return 'ILEGIVEL', f'arquivo não pode ser aberto ({motivo})', None
     # Um PDF pode juntar nota, boleto e comprovante: basta uma página de nota para entrar
     manter = [n for n, c in enumerate(paginas) if c is None or c in ENTRAM]
+    # Digitalizada, depois da 1ª e sem código legível: pode ser a continuação da nota ou um
+    # boleto com o código cortado no scanner. Entra, mas avisa
+    duvida = [n + 1 for n in manter if n and paginas[n] is None and not textos[n].strip()]
+    aviso = (f"confira se a página {', '.join(map(str, duvida))} é da nota ou de um boleto"
+             if duvida else '')
     for classe in paginas:
         if classe in ENTRAM:
-            return classe, '', manter
+            return classe, aviso, manter
     pelo_nome = _pelo_nome(nome)
     lida = next((c for c in paginas if c), None)
     # Nota digitalizada seguida do boleto: a 1ª página não tem código, mas o nome diz o que é
     if pelo_nome in ENTRAM and paginas[0] is None and manter:
-        return pelo_nome, '', manter
+        return pelo_nome, aviso, manter
     if lida and any(c is None and not t.strip() for c, t in zip(paginas, textos)):
-        return CONFERIR, f'parece {lida.lower()}, mas tem pagina sem texto legivel', None
+        return CONFERIR, f'parece {lida.lower()}, mas tem página sem texto legível', None
     if lida and pelo_nome in ENTRAM:
-        return CONFERIR, f'o nome indica {pelo_nome.lower()}, mas o conteudo parece {lida.lower()}', None
+        return CONFERIR, f'o nome indica {pelo_nome.lower()}, mas o conteúdo parece {lida.lower()}', None
     if lida or pelo_nome:
         return lida or pelo_nome, '', None
     return CONFERIR, ('tipo não identificado' if any(t.strip() for t in textos)
-                      else 'documento sem texto legivel'), None
+                      else 'documento sem texto legível'), None
 
 
 def analisar(pasta, tipos):
