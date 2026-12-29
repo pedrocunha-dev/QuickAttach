@@ -189,7 +189,7 @@ Primary match key: `liquido` value. Disambiguation when multiple SIENGE entries 
 
 **Combinations** (`match_combinations`): after the exact pass, each unmatched comprovante is tested against sums of 2+ unmatched lançamentos (DFS over cents, `MAX_SOLUCOES` / `MAX_PASSOS_BUSCA` caps). Candidates must share a significant name token with the comprovante (`STOPWORDS` removed) — except federal retentions (`FAVORECIDOS_FEDERAIS`: Ministério da Fazenda / Previdência, Receita Federal), where any credor is allowed, and municipal ones (`FAVORECIDOS_MUNICIPAIS`: SEFIN/SEMUT, Secretaria Municipal de Finanças/Tributação, Município/Prefeitura de Natal), where only títulos of the credor "Prefeitura Municipal do Natal" are candidates. Auto-associated only when there is exactly one combination, all títulos share the same `cd_cred`, it is neither federal nor municipal and no título is disputed by another comprovante. Everything else goes to `sugestoes` in the JSON and is confirmed by the user in the app's review dialog (`revisar_sugestoes` in app.py), which moves the chosen ones into `pairs`. A comprovante covering several títulos is attached to **all** of them (client decision). With random values and no credor filter, coincidental exact sums are common — keep federal cases confirmation-only.
 
-The exact-value pass does **not** check the credor name: a 1:1 value collision between different credores is matched anyway (and can consume a título that belonged to a combination). See "Melhorias pendentes" below.
+**Credor check in the exact-value pass:** `match()` only pairs títulos whose credor fits the comprovante name (`_mesmo_favorecido`: shared significant token, same leading initials such as "F P S N", federal recipient, SEFIN/Prefeitura, CEF/FGTS). A comprovante with no such título first goes through the combination pass (a combination of its own credor wins); then `sugerir_por_valor()` offers the free títulos of the same value as a **suggestion** ("valor igual, mas o credor tem outro nome"), since nome fantasia, factoring and coincidence cannot be told apart. `match_combinations()` only uses títulos that equal another pending comprovante when there is no combination without them; otherwise they flood the federal search with coincidental sums. On a real batch of 54 receipts this moved 8 pairs to the review dialog.
 
 **Folha de Pagamento** (`--folha PATH [--folha-valor 45000,00]`, modalidade `FOLHA`): the PDF is **not split**; it is copied whole to `COMPROVANTE-{DDMMAAAA}-{VALOR}-FOLHA_DE_PAGAMENTO.pdf`. The bank statement is usually saved via *Print to PDF*, with **no extractable text**, so `detectar_valor_folha()` takes the total from the file name, then from "Valor Total" in the text, and otherwise the app asks for it. One folha per batch (a new upload replaces the old one).
 
@@ -229,21 +229,9 @@ JSON output:
 
 ## Melhorias pendentes
 
-**Unreleased (on `master` since 2026-12-29, after v1.3.0):** Caixa receipts, several PDFs per modality and modality checkboxes. One real sample of each Caixa layout (PIX, boleto, DARF) parsed and matched to the right título on the real SIENGE (read-only); upload of Caixa receipts not tested.
+**Unreleased (on `master` since 2026-12-29, after v1.3.0):** Caixa receipts, several PDFs per modality, modality checkboxes, and the credor check in the exact-value pass. One real sample of each Caixa layout (PIX, boleto, DARF) parsed and matched to the right título on the real SIENGE (read-only); upload of Caixa receipts not tested.
 
 **Not yet verified on the real SIENGE (released in v1.3.0):** waiting for the Adicionar button, retries and final summary in `sienge_anexar.py` (simulated SIENGE only); upload of the folha PDF; municipal combinations (synthetic data only).
-
-### Conferir o credor também no cruzamento por valor exato (recomendado em 2026-12-26, não implementado)
-
-The user may implement this depending on how v1.2.0 performs with real batches — ask before doing it.
-
-**Problem:** `match()` in `extrair_lancamentos.py` pairs by `liquido` only. With one comprovante and one SIENGE entry of the same value (and in the positional `_XDE Y` branch), the pair is made even when the names have nothing in common. Found in the synthetic test: `COMPROVANTE-...-300,00-FORNECEDOR_B.pdf` was matched to título 3 (FORNECEDOR_A, R$ 300,00), which also broke the FORNECEDOR_A combination A+B+C = R$ 1.500,00 from the client's e-mail. Round values (300,00, 500,00…) repeat across credores, and the client's priority is never attaching to the wrong título.
-
-**Proposal:**
-- In `match()`, filter `candidates` with `_is_federal(nome_base) or _credor_compativel(nome_base, l['credor'])` before the exact/positional/name-tiebreak branches.
-- Do **not** silently drop value matches that fail the name check: bank receipts use *Nome Fantasia* (BOL) or the PIX recipient name, while SIENGE uses the *razão social*, so legitimate pairs can share no token (e.g. "LOJA X" vs "EMPRESA X SA"). Send them to `sugestoes` with motivo "valor igual, credor com nome diferente", so they're confirmed in the review dialog. Only then let the combination pass consider the remaining títulos.
-- Tests: the FORNECEDOR_B R$ 300,00 vs FORNECEDOR_A case must end up as a suggestion (not a pair) and the A+B+C combination must be auto-associated; a Nome Fantasia vs razão social pair must become a suggestion; ordinary matches with a common token must stay automatic.
-- Check with a real batch how many extra suggestions this creates — if too many, extend `STOPWORDS`/token rules rather than loosening the check.
 
 ## Etapas 4–5: Navegação e upload de comprovantes
 

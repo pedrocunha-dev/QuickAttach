@@ -30,6 +30,10 @@ FAVORECIDOS_MUNICIPAIS = re.compile(
     r'|(PREFEITURA(_MUNICIPAL)?|MUNICIPIO)_D[EO]_NATAL')
 CREDOR_MUNICIPAL = re.compile(r'PREFEITURA_MUNICIPAL_D[EO]_NATAL')
 
+# FGTS é pago à Caixa: o comprovante traz o banco e o título, "FGTS"
+FAVORECIDOS_CAIXA = re.compile(r'^CEF(_|$)|CAIXA_ECONOMICA')
+CREDOR_FGTS = re.compile(r'(^|_)FGTS(_|$)')
+
 # PDF da folha (gravado inteiro por split_comprovantes.py; valor no nome é opcional) e
 # trecho do credor que identifica os títulos de folha no SIENGE
 FOLHA_NOME = 'FOLHA_DE_PAGAMENTO'
@@ -202,6 +206,29 @@ def _credor_compativel(nome_comp, credor_sienge):
     return bool(_tokens(nome_comp) & _tokens(credor_sienge))
 
 
+def _iniciais(name):
+    """Iniciais que abrem o nome: 'F P S N MATERIAL' -> 'FPSN'; '' se menos de duas."""
+    m = re.match(r'(?:[A-Z][_\s.,\-/&]+){2,}', _sanitize(name) + '_')
+    return re.sub(r'[^A-Z]', '', m.group(0)) if m else ''
+
+
+def _mesmo_favorecido(nome_comp, credor_sienge):
+    """True quando é seguro associar pelo valor sem perguntar ao usuário."""
+    nome, credor = _sanitize(nome_comp), _sanitize(credor_sienge)
+    if _is_federal(nome):
+        return True         # o título da retenção pode estar em qualquer credor
+    if _is_municipal(nome) and CREDOR_MUNICIPAL.search(credor):
+        return True
+    if FAVORECIDOS_CAIXA.search(nome) and CREDOR_FGTS.search(credor):
+        return True
+    if _credor_compativel(nome, credor):
+        return True
+    a, b = _iniciais(nome), _iniciais(credor)
+    if a and b:
+        return a.startswith(b) or b.startswith(a)
+    return bool((a and a in _tokens(credor)) or (b and b in _tokens(nome)))
+
+
 def _name_score(nome_comp, credor_sienge):
     """Token overlap score between comprovante name and SIENGE credor."""
     a = set(_sanitize(nome_comp).split('_'))
@@ -218,6 +245,9 @@ def match(lancamentos, comprovantes):
     Files with suffix _XDE Y are grouped and matched positionally against the
     SIENGE lançamentos that share the same valor, in report order.  A single
     file without suffix falls back to name-similarity tiebreaking.
+
+    Só considera títulos cujo credor combina com o nome do comprovante; valor
+    igual com nome diferente fica sem match e é tratado por sugerir_por_valor().
     """
     # SIENGE lançamentos indexed by valor, preserving report order
     by_valor = {}
@@ -236,7 +266,8 @@ def match(lancamentos, comprovantes):
     unmatched_c = []
 
     for (valor, nome_base), group in groups.items():
-        candidates = by_valor.get(valor, [])
+        candidates = [l for l in by_valor.get(valor, [])
+                      if _mesmo_favorecido(nome_base, l['credor'])]
         n_comp = len(group)
         n_sien = len(candidates)
 
@@ -320,6 +351,34 @@ def _find_combinations(target, candidates, minimo=2):
     return solutions, complete
 
 
+def sugerir_por_valor(sem_match, sugestoes, unmatched_l):
+    """Comprovantes pendentes x títulos livres de mesmo valor e credor com outro nome.
+
+    Pode ser nome fantasia ou cobrança por terceiros, ou só coincidência de valor:
+    sempre sugestão. Acrescenta a opção a quem já tem sugestão de combinação.
+    Retorna (sugestoes, ainda_sem_match).
+    """
+    motivo = 'valor igual, mas o credor tem outro nome'
+
+    def iguais(c):
+        return [[l] for l in unmatched_l if _cents(l['liquido']) == _cents(c['valor'])]
+
+    sugestoes = [dict(s) for s in sugestoes]
+    for s in sugestoes:
+        opcoes = iguais(s['comprovante'])
+        if opcoes:
+            s['opcoes'] = s['opcoes'] + opcoes
+            s['motivo'] += f'; ou {motivo}'
+    ainda = []
+    for c in sem_match:
+        opcoes = iguais(c)
+        if opcoes:
+            sugestoes.append({'comprovante': c, 'opcoes': opcoes, 'motivo': motivo})
+        else:
+            ainda.append(c)
+    return sugestoes, ainda
+
+
 def match_folha(folhas, titulos, pix_livres):
     """PDF da folha x títulos com credor "Folha de Pagamento".
 
@@ -391,6 +450,9 @@ def match_fora_da_data(fora, unmatched_l):
     """
     matched, resto, livres = match(unmatched_l, fora)
     auto, combinacoes, sem_match = match_combinations(resto, livres)
+    usados = {l['_row'] for ls in auto.values() for l in ls}
+    combinacoes, sem_match = sugerir_por_valor(
+        sem_match, combinacoes, [l for l in livres if l['_row'] not in usados])
     by_name = {c['filename']: c for c in fora}
     sugestoes = [{'comprovante': by_name[f], 'opcoes': [[l] for l in ls], 'motivo': ''}
                  for f, ls in matched.items()]
@@ -413,6 +475,11 @@ def match_combinations(unmatched_c, unmatched_l):
 
     Retorna (auto: {filename: [lançamentos]}, sugestoes, ainda_sem_match).
     """
+    # Títulos com o valor exato de outro comprovante pendente (credor com outro nome)
+    # só entram numa combinação quando não há nenhuma sem eles.
+    valores = {_cents(c['valor']) for c in unmatched_c}
+    reservados = {l['_row'] for l in unmatched_l if _cents(l['liquido']) in valores}
+
     found = {}
     for c in unmatched_c:
         federal = _is_federal(c['nome_base'])
@@ -421,7 +488,10 @@ def match_combinations(unmatched_c, unmatched_l):
         else:
             candidates = [l for l in unmatched_l
                           if federal or _credor_compativel(c['nome_base'], l['credor'])]
-        combos, complete = _find_combinations(c['valor'], candidates)
+        combos, complete = _find_combinations(
+            c['valor'], [l for l in candidates if l['_row'] not in reservados])
+        if not combos and any(l['_row'] in reservados for l in candidates):
+            combos, complete = _find_combinations(c['valor'], candidates)
         if combos:
             found[c['filename']] = (c, combos, federal, complete)
 
@@ -635,6 +705,7 @@ def main():
     auto, sugestoes, unmatched_c = match_combinations(unmatched_c, unmatched_l)
     used_rows = {l['_row'] for combo in auto.values() for l in combo}
     unmatched_l = [l for l in unmatched_l if l['_row'] not in used_rows]
+    sugestoes, unmatched_c = sugerir_por_valor(unmatched_c, sugestoes, unmatched_l)
 
     if fora:
         print(f"    {len(fora)} comprovante(s) com data diferente da do lote: só com confirmação")

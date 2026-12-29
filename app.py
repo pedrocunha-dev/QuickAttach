@@ -453,6 +453,13 @@ def revisar_sugestoes(json_path: Path) -> None:
     canvas.pack(side='left', fill='both', expand=True)
     scroll.pack(side='right', fill='y')
 
+    def rolar(event) -> None:
+        passo = -1 if event.num == 4 or event.delta > 0 else 1
+        canvas.yview_scroll(passo * 3, 'units')
+
+    for evento in ('<MouseWheel>', '<Button-4>', '<Button-5>'):   # Windows | Linux
+        win.bind(evento, rolar)
+
     escolhas = []
     for s in sugestoes:
         box = ttk.LabelFrame(body, padding='8 4',
