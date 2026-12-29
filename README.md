@@ -41,7 +41,7 @@ This installs all Python dependencies, downloads the Playwright Chromium browser
 To install manually:
 
 ```bash
-pip3 install pymupdf playwright requests pdfplumber zxing-cpp pillow pywebview==6.2.1
+pip3 install pymupdf==1.27.2.2 playwright requests pdfplumber zxing-cpp==3.2.3 pillow pywebview==6.2.1
 # Linux also needs a Qt web view:
 pip3 install --prefer-binary --only-binary PyQt6,PyQt6-Qt6,PyQt6-sip,PyQt6-WebEngine,PyQt6-WebEngine-Qt6 qtpy PyQt6 PyQt6-WebEngine
 python3 -m playwright install chromium

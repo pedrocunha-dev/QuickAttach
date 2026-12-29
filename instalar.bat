@@ -45,7 +45,7 @@ echo.
 
 :: ── 1. Dependencias Python ───────────────────────────────────────────────────
 echo [2/4] Instalando dependencias Python...
-python -m pip install --quiet --upgrade pymupdf playwright requests pdfplumber zxing-cpp pillow pywebview==6.2.1
+python -m pip install --quiet --upgrade pymupdf==1.27.2.2 playwright requests pdfplumber zxing-cpp==3.2.3 pillow pywebview==6.2.1
 if errorlevel 1 goto :erro
 echo       OK
 echo.

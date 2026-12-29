@@ -34,7 +34,7 @@ Both scripts install pip dependencies, download Playwright Chromium, and create 
 
 Manual install:
 ```bash
-pip3 install pymupdf playwright requests pdfplumber zxing-cpp pillow pywebview==6.2.1
+pip3 install pymupdf==1.27.2.2 playwright requests pdfplumber zxing-cpp==3.2.3 pillow pywebview==6.2.1
 # Linux only (window): pip3 install --prefer-binary --only-binary PyQt6,PyQt6-Qt6,PyQt6-sip,PyQt6-WebEngine,PyQt6-WebEngine-Qt6 qtpy PyQt6 PyQt6-WebEngine
 python3 -m playwright install chromium
 ```

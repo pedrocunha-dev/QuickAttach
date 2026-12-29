@@ -14,7 +14,7 @@ echo ""
 
 # ── 1. Dependências Python ───────────────────────────────────────────────────
 echo "[1/3] Instalando dependências Python..."
-"$PYTHON" -m pip install --quiet --upgrade pymupdf playwright requests pdfplumber zxing-cpp pillow
+"$PYTHON" -m pip install --quiet --upgrade pymupdf==1.27.2.2 playwright requests pdfplumber zxing-cpp==3.2.3 pillow
 # Janela do programa. Só pacotes prontos: compilar o PyQt exigiria o Qt de desenvolvimento
 "$PYTHON" -m pip install --quiet --prefer-binary \
     --only-binary PyQt6,PyQt6-Qt6,PyQt6-sip,PyQt6-WebEngine,PyQt6-WebEngine-Qt6 \

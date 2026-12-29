@@ -20,24 +20,31 @@ jobs:
           python-version: '3.12'
 
       - name: Install dependencies
-        run: python -m pip install pymupdf playwright requests pdfplumber zxing-cpp pillow pywebview==6.2.1 pyinstaller
+        run: python -m pip install pymupdf==1.27.2.2 playwright requests pdfplumber zxing-cpp==3.2.3 pillow pywebview==6.2.1 pyinstaller
 
+      # O zxing-cpp guarda uma DLL em zxing_cpp.libs, que o PyInstaller nao leva sozinho
       - name: Build AnexaFacil.exe
-        run: >
-          pyinstaller --noconfirm --clean --windowed
-          --name AnexaFacil
-          --icon quickattach.ico
-          --add-data "quickattach.ico;."
-          --add-data "interface;interface"
-          --hidden-import split_comprovantes
-          --hidden-import sienge_relatorio
-          --hidden-import extrair_lancamentos
-          --hidden-import sienge_anexar
-          --hidden-import notas_titulos
-          --hidden-import notas_relatorio
-          --hidden-import notas_baixar
-          --hidden-import notas_consolidar
-          app.py
+        shell: pwsh
+        run: |
+          $libs = python -c "import zxingcpp, pathlib; print(pathlib.Path(zxingcpp.__file__).parents[1] / 'zxing_cpp.libs')"
+          pyinstaller --noconfirm --clean --windowed `
+            --name AnexaFacil `
+            --icon quickattach.ico `
+            --add-data "quickattach.ico;." `
+            --add-data "interface;interface" `
+            --hidden-import split_comprovantes `
+            --hidden-import sienge_relatorio `
+            --hidden-import extrair_lancamentos `
+            --hidden-import sienge_anexar `
+            --hidden-import notas_titulos `
+            --hidden-import notas_relatorio `
+            --hidden-import notas_baixar `
+            --hidden-import notas_consolidar `
+            --add-binary "$libs\*.dll;zxing_cpp.libs" `
+            app.py
+          if ($LASTEXITCODE -ne 0) { throw 'PyInstaller falhou' }
+          Get-ChildItem dist\AnexaFacil -Recurse -Include *zxing*, python3*.dll, msvcp140*.dll | Select-Object -ExpandProperty FullName
+          "Tamanho: $([math]::Round((Get-ChildItem dist\AnexaFacil -Recurse | Measure-Object Length -Sum).Sum / 1MB)) MB"
 
       - name: Smoke test
         timeout-minutes: 6
