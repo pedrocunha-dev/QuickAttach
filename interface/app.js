@@ -57,7 +57,7 @@ function resultado(onde, classe, titulo, ...partes) {
 const paragrafo = t => el('p', { textContent: t });
 function tabela(titulos, linhas) {
   return el('table', {}, el('tr', {}, ...titulos.map(t => el('th', { textContent: t }))),
-    ...linhas.map(l => el('tr', {}, ...l.map(c => el('td', { textContent: c })))));
+    ...linhas.map(l => el('tr', {}, ...l.map(c => el('td', { textContent: c, className: /^R\$ [\d.,]+$/.test(c) ? 'valor' : '' })))));
 }
 
 async function iniciar(modulo, texto, chamada, onde) {
@@ -247,7 +247,7 @@ function fimNotas(e) {
     onclick: async () => { const r = await api.abrir(alvo); if (r.erro) avisar('Não foi possível abrir', r.erro); } });
   resultado('n-resultado', ok === total ? 'bom' : 'atencao',
     ok === total ? 'PDF pronto' : `PDF pronto, com ${plural(total - ok, 'título para conferir', 'títulos para conferir')}`,
-    paragrafo(`${ok} de ${plural(total, 'título', 'títulos')} com documento, ${plural(e.paginas, 'página', 'páginas')}.` +
+    paragrafo(`${ok} de ${plural(total, 'título', 'títulos')} sem pendência, ${plural(e.paginas, 'página', 'páginas')}.` +
       (e.retiradas ? ` ${plural(e.retiradas, 'página de boleto ou comprovante ficou', 'páginas de boleto ou comprovante ficaram')} de fora.` : '')),
     e.pendentes.length ? tabela(['Título', 'Documento', 'Credor', 'Valor', 'Situação'], e.pendentes.map(p =>
       [p.titulo, p.documento, p.credor, p.valor, SITUACAO[p.situacao] + (p.detalhe ? `: ${p.detalhe}` : '')])) : '',

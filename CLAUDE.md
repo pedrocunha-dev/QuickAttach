@@ -51,6 +51,7 @@ python3 -m playwright install chromium
 - In the frozen app each stage runs as `AnexaFacil.exe --run <module> ...` (`script_cmd` in api.py, `_run_script` in app.py). A new module must be added to `SCRIPTS` in app.py **and** to the `--hidden-import` list of the workflow.
 - `AnexaFacil.exe --selftest` checks imports, the browser and that the window loads `interface/`. The workflow also installs the published v1.3.0, upgrades it and checks data, credentials and shortcuts ("Upgrade test").
 - `zxing-cpp` keeps a DLL in `zxing_cpp.libs` that PyInstaller misses; the workflow adds it with `--add-binary`. PyMuPDF and zxing-cpp are pinned to the tested versions (newer PyMuPDF deprecates `import fitz`).
+- Linux: the window needs `--disable-gpu` (blank otherwise when Vulkan is missing) and `libxcb-util.so.1` (`instalar.sh` links the older one). `QT_QPA_PLATFORM=offscreen` hides both problems, so also test on a real display.
 - The window needs the Microsoft WebView2 Runtime (part of Windows 11 and most Windows 10); the installer installs it when missing (needs internet).
 - `navegador.launch_browser()` tries Playwright Chromium, then falls back to Edge (`channel="msedge"`) or Chrome.
 - If no `sienge_credentials.json` exists, the app opens on "Configurações", which saves it to the data folder. The password is never sent to the page.
@@ -74,11 +75,15 @@ Publishing creates a **public** GitHub Release — only do it when the user asks
    gh release view vX.Y.Z --json url,assets
    ```
    Optionally replace the generic notes with a changelog in Portuguese: `gh release edit vX.Y.Z --notes "..."`.
-5. Give the user the links to send to the client:
+5. Generate the client manual and add it to the release (after reviewing the pages; if a screen changed, update `manual/manual.html` and the fictitious data in `manual/exemplo.js`):
+   ```bash
+   python3 manual/gerar.py && gh release upload vX.Y.Z dist/Manual-Anexa-Facil.pdf
+   ```
+6. Give the user the links to send to the client:
    - Release page: `https://github.com/pedrocunha-dev/QuickAttach/releases/tag/vX.Y.Z`
    - Direct download of this version: `https://github.com/pedrocunha-dev/QuickAttach/releases/download/vX.Y.Z/AnexaFacil-Setup.exe`
    - Permanent link, always the newest release: `https://github.com/pedrocunha-dev/QuickAttach/releases/latest/download/AnexaFacil-Setup.exe` (the old link ending in `QuickAttach-Setup.exe` stops working once 1.4.0 is out)
-6. Remind the user: the installer is not code-signed, so Windows SmartScreen may warn ("More info" -> "Run anyway"). Installing over an older version keeps the client's data and credentials (`%USERPROFILE%\QuickAttach` is renamed to `AnexaFacil` on first start).
+7. Remind the user: the installer is not code-signed, so Windows SmartScreen may warn ("More info" -> "Run anyway"). Installing over an older version keeps the client's data and credentials (`%USERPROFILE%\QuickAttach` is renamed to `AnexaFacil` on first start).
 
 Published: v1.1.0 (2026-12-26, SIENGE "Título" field fix + Windows app), v1.2.0 (2026-12-26, title combinations, federal retentions, review dialog, modality selection), v1.2.1 (2026-12-28, frozen page at the FIN menu, repeated título in the review dialog), v1.3.0 (2026-12-28, Folha de Pagamento, municipal retentions, upload retries and final summary, no more wrong first report).
 
@@ -276,7 +281,7 @@ JSON output:
 
 **Unreleased (on `master` since 2026-12-29, after v1.3.0; will be 1.4.0):** new name and data folder, new interface, Notas e Recibos module, Caixa receipts, automatic type identification with a single file list, results restricted to the current upload, saved approvals, and the credor check in the exact-value pass. One real sample of each Caixa layout (PIX, boleto, DARF) parsed and matched to the right título on the real SIENGE (read-only); upload of Caixa receipts not tested.
 
-**Verified for 1.4.0:** report emission, download and merge of a whole week on the real SIENGE (read-only), each step run separately; Windows build, window and upgrade over v1.3.0 in the workflow. **Not verified:** the notas routine from the window in a single run with a fresh login; the installer on a PC without WebView2; upload of receipts from the new interface.
+**Verified for 1.4.0:** report emission, download and merge of a whole week on the real SIENGE (read-only), each step run separately; Windows build, window and upgrade over v1.3.0 in the workflow. The notas routine was also run from the real window (Linux) in one go, with a fresh login. **Not verified:** the installer on a PC without WebView2; upload of receipts from the new interface.
 
 **Not yet verified on the real SIENGE (released in v1.3.0):** waiting for the Adicionar button, retries and final summary in `sienge_anexar.py` (simulated SIENGE only); upload of the folha PDF; municipal combinations (synthetic data only).
 

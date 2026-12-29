@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Anexa Fácil: manual de uso</title>
+<style>
+@page { size: A4; margin: 17mm 17mm 19mm; }
+@page capa { margin: 0; }
+:root { --marinho: #14305c; --ambar: #f2b632; --suave: #566178; --linha: #d5dbe6; --fundo: #eef1f6; }
+* { box-sizing: border-box; }
+body { margin: 0; color: #1c2536; font: 10.7pt/1.5 "Segoe UI", "Noto Sans", sans-serif; -webkit-print-color-adjust: exact; }
+h1 { font-size: 20pt; line-height: 1.2; color: var(--marinho); margin: 0 0 4mm; }
+h2 { font-size: 13pt; color: var(--marinho); margin: 6mm 0 2mm; break-after: avoid; }
+p { margin: 0 0 3mm; } ul, ol { margin: 0 0 3mm; padding-left: 6mm; } li { margin-bottom: 1.2mm; }
+section { break-before: page; }
+.capa { page: capa; break-before: auto; height: 296mm; background: var(--marinho); color: #fff; padding: 82mm 24mm 24mm; display: flex; flex-direction: column; }
+.capa img { width: 26mm; margin-bottom: 9mm; } .capa h1 { color: #fff; font-size: 38pt; margin: 0 0 3mm; }
+.capa p { font-size: 15pt; color: #d6e0f2; max-width: 130mm; } .capa small { margin-top: auto; color: #a9b9d6; font-size: 10.5pt; }
+figure { margin: 3mm 0 4mm; break-inside: avoid; } figure img { width: 100%; border: 1px solid var(--linha); border-radius: 2mm; display: block; }
+ol.legenda { list-style: none; padding: 0; counter-reset: n; }
+ol.legenda li { counter-increment: n; position: relative; padding-left: 8.5mm; margin-bottom: 2mm; break-inside: avoid; }
+ol.legenda li::before { content: counter(n); position: absolute; left: 0; top: .2mm; width: 5.6mm; height: 5.6mm; border-radius: 50%; background: #c2261c; color: #fff; font-size: 9pt; font-weight: 700; display: grid; place-items: center; }
+h2.nova { break-before: page; margin-top: 0; }
+.nota { background: #fff6df; border: 1px solid var(--ambar); border-radius: 2mm; padding: 3mm 4mm; margin: 3mm 0; break-inside: avoid; }
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 10pt; } tr { break-inside: avoid; }
+th { text-align: left; background: var(--fundo); } th, td { padding: 2mm 3mm; border: 1px solid var(--linha); vertical-align: top; }
+td:first-child { font-weight: 600; width: 34%; } .larga td:first-child { width: 56%; } code { font: 9.6pt Consolas, "DejaVu Sans Mono", monospace; overflow-wrap: anywhere; }
+.mapa { width: 100%; display: block; margin: 2mm 0 5mm; }
+.mapa text { font-family: "Segoe UI", "Noto Sans", sans-serif; }
+</style></head><body>
+<div class="capa"><img src="../interface/icone.png" alt=""><h1>Anexa Fácil</h1>
+<p>Manual de uso: anexar comprovantes e baixar notas e recibos no SIENGE</p><small>Versão {{versao}}. As telas deste manual usam dados fictícios.</small></div>
+
+<section><h1>Mapa do programa</h1>
+<p>O programa faz dois trabalhos independentes. Escolha um deles na tela <b>Início</b> ou no menu à esquerda.</p>
+<svg class="mapa" viewBox="0 0 700 640" role="img" aria-label="Mapa: Início leva a Anexar comprovantes, Baixar notas e recibos e Configurações">
+<defs><marker id="s" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="#566178"/></marker></defs>
+<g fill="none" stroke="#566178" stroke-width="1.6">
+<path d="M350 54V76H170V96" marker-end="url(#s)"/><path d="M350 54V76H530V96" marker-end="url(#s)"/>
+<g marker-end="url(#s)"><path d="M170 160V184" marker-end="url(#s)"/><path d="M170 252V276" marker-end="url(#s)"/><path d="M170 344V368" marker-end="url(#s)"/><path d="M170 436V460" marker-end="url(#s)"/>
+<path d="M530 160V184" marker-end="url(#s)"/><path d="M530 252V276" marker-end="url(#s)"/><path d="M530 344V368" marker-end="url(#s)"/><path d="M530 436V460" marker-end="url(#s)"/></g></g>
+<g text-anchor="middle">
+<rect x="270" y="10" width="160" height="44" rx="8" fill="#f2b632"/><text x="350" y="38" font-size="17" font-weight="700" fill="#14305c">Início</text>
+<g fill="#14305c"><rect x="30" y="98" width="280" height="62" rx="8"/><rect x="390" y="98" width="280" height="62" rx="8"/></g>
+<g fill="#fff"><text x="170" y="125" font-size="16" font-weight="700">Anexar comprovantes</text><text x="170" y="146" font-size="12.5">depois de pagar</text>
+<text x="530" y="125" font-size="16" font-weight="700">Baixar notas e recibos</text><text x="530" y="146" font-size="12.5">antes de pagar</text></g>
+<g fill="#fff" stroke="#14305c" stroke-width="1.4"><rect x="30" y="186" width="280" height="66" rx="8"/><rect x="30" y="278" width="280" height="66" rx="8"/><rect x="30" y="462" width="280" height="66" rx="8"/>
+<rect x="390" y="186" width="280" height="66" rx="8"/><rect x="390" y="278" width="280" height="66" rx="8"/><rect x="390" y="370" width="280" height="66" rx="8"/><rect x="390" y="462" width="280" height="66" rx="8"/></g>
+<rect x="30" y="370" width="280" height="66" rx="8" fill="#fff6df" stroke="#d99a10" stroke-width="1.4"/>
+<g font-size="14" font-weight="700" fill="#14305c"><text x="170" y="213">1. Adicionar os comprovantes</text><text x="170" y="305">2. Encontrar os títulos</text><text x="170" y="397">Conferir as associações</text><text x="170" y="489">3. Anexar no SIENGE</text>
+<text x="530" y="213">Escolher o período</text><text x="530" y="305">Escolher os documentos</text><text x="530" y="397">Baixar e juntar</text><text x="530" y="489">Conferir o resultado</text></g>
+<g font-size="12" fill="#566178"><text x="170" y="234">PDFs do banco, de uma única data</text><text x="170" y="326">o programa consulta o SIENGE</text><text x="170" y="418">só quando houver dúvida</text><text x="170" y="510">cada comprovante vai para o seu título</text>
+<text x="530" y="234">ou usar um relatório em PDF</text><text x="530" y="326">notas, recibos, faturas</text><text x="530" y="418">o programa busca no SIENGE</text><text x="530" y="510">um só PDF, com resumo</text></g>
+<rect x="30" y="566" width="640" height="58" rx="8" fill="#eef1f6" stroke="#d5dbe6"/><text x="350" y="591" font-size="14" font-weight="700" fill="#14305c">Configurações</text><text x="350" y="611" font-size="12" fill="#566178">usuário e senha do SIENGE, usados pelos dois trabalhos</text>
+</g></svg>
+<table class="larga"><tr><th>Você quer…</th><th>Vá para</th></tr>
+<tr><td>Guardar no SIENGE os comprovantes do que já foi pago</td><td><b>Anexar comprovantes</b>, página {{p-comprovantes}}</td></tr>
+<tr><td>Reunir em um PDF as notas do que será pago</td><td><b>Baixar notas e recibos</b>, página {{p-notas}}</td></tr>
+<tr><td>Trocar o usuário ou a senha</td><td><b>Configurações</b>, página {{p-acesso}}</td></tr>
+<tr><td>Resolver um problema</td><td><b>Dúvidas comuns</b>, página {{p-duvidas}}</td></tr></table></section>
+
+<section id="acesso"><h1>Antes de começar</h1>
+<h2>Instalar</h2>
+<ol><li>Abra o arquivo <code>AnexaFacil-Setup.exe</code>.</li>
+<li>Se o Windows mostrar um aviso azul de proteção, clique em <b>Mais informações</b> e depois em <b>Executar assim mesmo</b>. Ele aparece porque o instalador não tem assinatura digital.</li>
+<li>Siga até o fim e abra o <b>Anexa Fácil</b> pelo ícone na área de trabalho.</li></ol>
+<div class="nota"><b>Já usava o QuickAttach?</b> É o mesmo programa, com outro nome. Instale por cima: seus arquivos e sua senha são mantidos, e o ícone antigo é substituído.</div>
+<h2>Informar o acesso ao SIENGE</h2>
+<p>Na primeira vez, o programa abre em <b>Configurações</b>. Digite o usuário e a senha do SIENGE e clique em <b>Salvar</b>. Eles ficam guardados só neste computador.</p>
+<figure><img src="{{img}}/config.png" alt="Tela Configurações"></figure>
+<h2>O que acontece quando o programa entra no SIENGE</h2>
+<ul><li>Um navegador se abre sozinho. <b>Não o feche</b> e não clique nele enquanto o programa trabalha.</li>
+<li>Se o SIENGE pedir, digite nesse navegador o <b>código enviado por e-mail</b>. Depois disso, o programa segue sozinho.</li>
+<li>Se aparecer que o usuário <b>já está conectado</b>, alguém está usando o mesmo acesso. <b>PROSSEGUIR</b> desconecta essa pessoa; <b>CANCELAR</b> interrompe a rotina. Na dúvida, pergunte antes aos colegas.</li></ul></section>
+
+<section id="comprovantes"><h1>Anexar comprovantes</h1>
+<p>Use depois de pagar. O programa separa os comprovantes do banco, descobre de qual título é cada um e anexa no SIENGE.</p>
+<h2>Passo 1: adicionar os comprovantes</h2>
+<figure><img src="{{img}}/c1.png" alt="Lista de comprovantes"></figure>
+<ol class="legenda"><li><b>Adicionar PDFs:</b> escolha um ou vários arquivos do banco. PIX, boleto, DARF e folha de pagamento podem ir juntos, do Santander e da Caixa.</li>
+<li><b>Lista:</b> confira o tipo reconhecido em cada arquivo. O que aparece em vermelho será ignorado.</li>
+<li><b>Data do lote:</b> é a data do pagamento. O programa a preenche quando a encontra no arquivo; confira sempre.</li>
+<li><b>Separar comprovantes:</b> cria um arquivo para cada pagamento.</li></ol>
+<div class="nota">Envie arquivos de <b>uma única data</b> por vez. Se a folha de pagamento não tiver texto legível, o programa pergunta o valor total dela.</div>
+<h2>Passo 2: encontrar os títulos</h2>
+<p>Confira o código da <b>empresa</b> e clique em <b>Encontrar títulos</b>. O programa entra no SIENGE, emite o relatório de Contas Pagas do dia e associa cada comprovante ao seu título.</p>
+<h2 class="nova">Conferir as associações (só quando houver dúvida)</h2>
+<p>Quando o programa não tem certeza, ele mostra as possibilidades e espera a sua decisão. Nada vem marcado.</p>
+<figure><img src="{{img}}/c2.png" alt="Conferência das associações"></figure>
+<ol class="legenda"><li><b>Comprovante:</b> nome de quem recebeu, valor e o motivo da dúvida.</li>
+<li><b>Opção:</b> título ou títulos que podem corresponder. Marque se estiver certo.</li>
+<li><b>Não associar:</b> deixe assim se nenhuma opção servir. Esse comprovante não será anexado.</li>
+<li><b>Concluir conferência:</b> confirma as suas escolhas.</li></ol>
+<h2 class="nova">Passo 3: anexar no SIENGE</h2>
+<p>Veja quantos comprovantes estão prontos e quais ficaram sem título. Clique em <b>Anexar comprovantes</b> e aguarde.</p>
+<figure><img src="{{img}}/c3.png" alt="Resultado do envio"></figure>
+<table><tr><th>No resultado</th><th>O que significa e o que fazer</th></tr>
+<tr><td>Confirmado</td><td>O comprovante está no título. Nada a fazer.</td></tr>
+<tr><td>Sem confirmação</td><td>Foi enviado, mas não apareceu na lista de anexos. Abra a aba Anexos do título e confira <b>antes</b> de enviar de novo.</td></tr>
+<tr><td>Não anexado</td><td>Não foi enviado. Leia o motivo e repita os passos, ou anexe à mão. O que já estava no título não é duplicado.</td></tr></table></section>
+
+<section id="notas"><h1>Baixar notas e recibos</h1>
+<p>Use antes de pagar. O programa lê o relatório de Contas a Pagar, baixa os documentos de cada título e junta tudo em um só PDF, na ordem do relatório. Ele <b>só consulta</b>: nada é alterado no SIENGE.</p>
+<figure><img src="{{img}}/n1.png" alt="Tela Baixar notas e recibos"></figure>
+<ol class="legenda"><li><b>Origem da lista:</b> escolha <b>Emitir no SIENGE</b> para o programa buscar o relatório, ou <b>Já tenho o relatório em PDF</b> para usar um relatório "Contas a Pagar" que você já emitiu.</li>
+<li><b>Vencimento e empresa:</b> informe o período dos títulos.</li>
+<li><b>Documentos:</b> nota fiscal, nota de serviço, recibo e fatura já vêm marcados. Mude se precisar.</li>
+<li><b>Baixar de novo:</b> marque só se um anexo foi trocado no SIENGE. Normalmente o programa aproveita o que já baixou.</li>
+<li><b>Baixar e juntar em um PDF:</b> começa o trabalho.</li></ol>
+<h2>Acompanhar</h2>
+<figure><img src="{{img}}/n2.png" alt="Andamento"></figure>
+<p>A barra mostra quantos títulos já foram consultados. <b>Parar</b> interrompe; ao começar de novo, o programa continua de onde parou. <b>Detalhes</b> mostra o registro técnico, útil para pedir ajuda.</p>
+<h2>Conferir o resultado</h2>
+<figure><img src="{{img}}/n3.png" alt="Resultado das notas"></figure>
+<ol class="legenda"><li><b>Resumo:</b> quantos títulos estão sem pendência e quantas páginas de boleto ou comprovante ficaram de fora.</li>
+<li><b>Tabela:</b> os títulos que precisam da sua atenção.</li>
+<li><b>Abrir PDF:</b> o arquivo começa com um resumo; clique em um título para ir direto ao documento.</li>
+<li><b>Abrir pasta:</b> mostra também cada anexo separado.</li></ol>
+<table><tr><th>Situação</th><th>O que fazer</th></tr>
+<tr><td>Sem documento</td><td>Não há nota, recibo ou fatura nesse título. Anexe no SIENGE e baixe de novo.</td></tr>
+<tr><td>Conferir</td><td>O programa não conseguiu identificar o documento ou uma página dele. Ela está no PDF: olhe e decida.</td></tr>
+<tr><td>Falha no download</td><td>O SIENGE não entregou o arquivo. Clique em <b>Baixar e juntar</b> outra vez; só o que faltou é repetido.</td></tr></table></section>
+
+<section id="duvidas"><h1>Dúvidas comuns</h1>
+<table><tr><th>O que aconteceu</th><th>O que fazer</th></tr>
+<tr><td>O programa está parado em "Abrindo o SIENGE"</td><td>Olhe o navegador que se abriu: ele pode estar esperando o código do e-mail. Se nada mudar, clique em <b>Parar</b> e tente de novo.</td></tr>
+<tr><td>"O usuário já está conectado"</td><td>Alguém usa o mesmo acesso. Combine com a pessoa antes de clicar em <b>PROSSEGUIR</b>.</td></tr>
+<tr><td>A senha do SIENGE mudou</td><td>Vá em <b>Configurações</b>, digite o usuário e a senha nova e clique em <b>Salvar</b>.</td></tr>
+<tr><td>Um arquivo aparece como "Não reconhecido"</td><td>Ele não parece um comprovante do Santander ou da Caixa. Confira se escolheu o arquivo certo; se for um comprovante, avise o suporte.</td></tr>
+<tr><td>Comprovante "sem título"</td><td>Nenhum título pago na data tem esse valor. Confira a data do lote e se a baixa já foi feita no SIENGE.</td></tr>
+<tr><td>A janela não fecha</td><td>Há uma rotina em andamento. Clique em <b>Parar</b> e feche em seguida.</td></tr>
+<tr><td>O PDF não é gravado</td><td>Ele deve estar aberto em outro programa. Feche-o e tente de novo.</td></tr></table>
+<h2>Onde ficam os arquivos</h2>
+<p>Tudo fica na pasta <code>AnexaFacil</code>, dentro da sua pasta de usuário do Windows (<code>C:\Usuários\seu nome\AnexaFacil</code>):</p>
+<table><tr><th>Pasta</th><th>Conteúdo</th></tr>
+<tr><td><code>COMPROVANTES_SEPARADOS</code></td><td>Um PDF para cada pagamento, por data</td></tr>
+<tr><td><code>RELATORIO_CONTAS_PAGAS</code></td><td>Relatórios usados para encontrar os títulos</td></tr>
+<tr><td><code>NOTAS_E_RECIBOS</code></td><td>Uma pasta por período, com o PDF único e os anexos separados</td></tr></table>
+<h2>Ao pedir ajuda</h2>
+<p>Clique em <b>Detalhes</b>, copie o texto e envie junto com a mensagem de erro. Informe também a versão, que aparece no canto inferior esquerdo. <b>Nunca envie a sua senha.</b></p></section>
+</body></html>
