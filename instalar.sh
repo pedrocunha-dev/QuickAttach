@@ -19,6 +19,15 @@ echo "[1/3] Instalando dependências Python..."
 "$PYTHON" -m pip install --quiet --prefer-binary \
     --only-binary PyQt6,PyQt6-Qt6,PyQt6-sip,PyQt6-WebEngine,PyQt6-WebEngine-Qt6 \
     pywebview==6.2.1 qtpy PyQt6 PyQt6-WebEngine
+# Distribuições antigas (Debian 10, Deepin) só têm a libxcb-util.so.0. O Qt pede a .so.1, mas não
+# usa nenhuma função dela: basta um atalho dentro da pasta do PyQt
+QT_LIB="$("$PYTHON" -c 'import PyQt6, pathlib; print(pathlib.Path(PyQt6.__file__).parent / "Qt6" / "lib")')"
+XCB_UTIL="$(PATH="$PATH:/sbin:/usr/sbin" ldconfig -p | awk '/libxcb-util\.so\.0 /{print $NF; exit}')"
+if [ -n "$XCB_UTIL" ] && ! PATH="$PATH:/sbin:/usr/sbin" ldconfig -p | grep -q 'libxcb-util\.so\.1 '; then
+    ln -sfn "$XCB_UTIL" "$QT_LIB/libxcb-util.so.1"
+fi
+FALTAM="$(ldd "$QT_LIB/../plugins/platforms/libqxcb.so" | awk '/not found/{print $1}' | sort -u)"
+[ -z "$FALTAM" ] || echo "      AVISO: a janela pode não abrir. Bibliotecas do sistema que faltam: $FALTAM"
 echo "      OK"
 
 # ── 2. Browser Playwright ────────────────────────────────────────────────────

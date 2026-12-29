@@ -43,6 +43,10 @@ def _run_script(name: str, args: list) -> None:
 
 
 def _abrir_janela(api: Api, oculta: bool = False, ao_abrir=None) -> None:
+    if sys.platform != 'win32':
+        # Sem aceleração de vídeo: com Vulkan indisponível, o Qt mostra a janela em branco
+        os.environ['QTWEBENGINE_CHROMIUM_FLAGS'] = (
+            os.environ.get('QTWEBENGINE_CHROMIUM_FLAGS', '') + ' --disable-gpu').strip()
     import webview
     webview.settings['OPEN_EXTERNAL_LINKS_IN_BROWSER'] = True
     janela = webview.create_window(
