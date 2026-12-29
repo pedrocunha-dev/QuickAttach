@@ -2,6 +2,8 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+The program is called **Anexa Fácil** (QuickAttach up to v1.3.0). The GitHub repository keeps the old name; do not rename it without the user's authorization.
+
 ## Git & GitHub workflow
 
 The canonical remote is `origin` (GitHub). Branch is `master`.
@@ -28,11 +30,12 @@ bash instalar.sh
 instalar.bat
 ```
 
-Both scripts install pip dependencies, download Playwright Chromium, and create a desktop shortcut with the `quickattach.ico` icon. The `.ico` file must be present in the project root — it is copied to `%USERPROFILE%\QuickAttach\` during installation.
+Both scripts install pip dependencies, download Playwright Chromium, and create a desktop shortcut with the `quickattach.ico` icon. The `.ico` file must be present in the project root — `instalar.bat` copies every `.py`, the icon and `interface/` to `%USERPROFILE%\AnexaFacil\`.
 
 Manual install:
 ```bash
-pip3 install pymupdf playwright requests pdfplumber
+pip3 install pymupdf playwright requests pdfplumber zxing-cpp pillow pywebview==6.2.1
+# Linux only (window): pip3 install --prefer-binary --only-binary PyQt6,PyQt6-Qt6,PyQt6-sip,PyQt6-WebEngine,PyQt6-WebEngine-Qt6 qtpy PyQt6 PyQt6-WebEngine
 python3 -m playwright install chromium
 ```
 
@@ -43,22 +46,24 @@ python3 -m playwright install chromium
 
 ## Windows app (installer)
 
-`.github/workflows/build-windows.yml` builds `QuickAttach.exe` (PyInstaller, onedir, `--windowed`) and wraps it with Inno Setup (`installer/QuickAttach.iss`) into `QuickAttach-Setup.exe` on every push to `master` (download from the run's artifacts). Pushing a tag `v*` also publishes a GitHub Release with the installer. The installer needs no admin rights (installs to `%LOCALAPPDATA%\Programs\QuickAttach`), no Python, and no Playwright Chromium.
+`.github/workflows/build-windows.yml` builds `AnexaFacil.exe` (PyInstaller, onedir, `--windowed`) and wraps it with Inno Setup (`installer/AnexaFacil.iss`, UTF-8 with BOM) into `AnexaFacil-Setup.exe` on every push to `master` (download from the run's artifacts). Pushing a tag `v*` also publishes a GitHub Release with the installer. The installer needs no admin rights (installs to `%LOCALAPPDATA%\Programs\AnexaFacil`, or over the existing `...\Programs\QuickAttach`: same `AppId`), no Python, and no Playwright Chromium.
 
-- In the frozen app, `app.py` runs each stage as `QuickAttach.exe --run <module> ...` (see `_script_cmd` / `_run_script`); `QuickAttach.exe --selftest` checks imports and the browser.
+- In the frozen app each stage runs as `AnexaFacil.exe --run <module> ...` (`script_cmd` in api.py, `_run_script` in app.py). A new module must be added to `SCRIPTS` in app.py **and** to the `--hidden-import` list of the workflow.
+- `AnexaFacil.exe --selftest` checks imports, the browser and that the window loads `interface/`. The workflow also installs the published v1.3.0, upgrades it and checks data, credentials and shortcuts ("Upgrade test").
+- The window needs the Microsoft WebView2 Runtime (part of Windows 11 and most Windows 10); the installer installs it when missing (needs internet).
 - `navegador.launch_browser()` tries Playwright Chromium, then falls back to Edge (`channel="msedge"`) or Chrome.
-- If no `sienge_credentials.json` exists, the app asks for login/senha on start and saves it to `~/QuickAttach/`; the "Credenciais…" button edits it.
-- Bump `APP_VERSION` in `app.py` and `AppVersion` in the `.iss` together.
+- If no `sienge_credentials.json` exists, the app opens on "Configurações", which saves it to the data folder. The password is never sent to the page.
+- Bump `APP_VERSION` in `api.py` and `AppVersion` in the `.iss` together.
 
 ### Publishing a new version (routine)
 
 Publishing creates a **public** GitHub Release — only do it when the user asks.
 
-1. Bump the version (semver) in both places: `APP_VERSION` in `app.py` and `#define AppVersion` in `installer/QuickAttach.iss`.
+1. Bump the version (semver) in both places: `APP_VERSION` in `api.py` and `#define AppVersion` in `installer/AnexaFacil.iss`.
 2. Update CLAUDE.md if behavior changed; commit and push to `master` (as always).
 3. Tag the pushed commit and push the tag:
    ```bash
-   git tag -a vX.Y.Z -m "QuickAttach vX.Y.Z"
+   git tag -a vX.Y.Z -m "Anexa Fácil vX.Y.Z"
    git push origin vX.Y.Z
    ```
 4. Wait for the tag's workflow run and confirm it succeeded (the smoke test must pass):
@@ -70,9 +75,9 @@ Publishing creates a **public** GitHub Release — only do it when the user asks
    Optionally replace the generic notes with a changelog in Portuguese: `gh release edit vX.Y.Z --notes "..."`.
 5. Give the user the links to send to the client:
    - Release page: `https://github.com/pedrocunha-dev/QuickAttach/releases/tag/vX.Y.Z`
-   - Direct download of this version: `https://github.com/pedrocunha-dev/QuickAttach/releases/download/vX.Y.Z/QuickAttach-Setup.exe`
-   - Permanent link, always the newest release: `https://github.com/pedrocunha-dev/QuickAttach/releases/latest/download/QuickAttach-Setup.exe`
-6. Remind the user: the installer is not code-signed, so Windows SmartScreen may warn ("More info" -> "Run anyway"). Installing over an older version keeps the client's data and credentials in `%USERPROFILE%\QuickAttach`.
+   - Direct download of this version: `https://github.com/pedrocunha-dev/QuickAttach/releases/download/vX.Y.Z/AnexaFacil-Setup.exe`
+   - Permanent link, always the newest release: `https://github.com/pedrocunha-dev/QuickAttach/releases/latest/download/AnexaFacil-Setup.exe` (the old link ending in `QuickAttach-Setup.exe` stops working once 1.4.0 is out)
+6. Remind the user: the installer is not code-signed, so Windows SmartScreen may warn ("More info" -> "Run anyway"). Installing over an older version keeps the client's data and credentials (`%USERPROFILE%\QuickAttach` is renamed to `AnexaFacil` on first start).
 
 Published: v1.1.0 (2026-12-26, SIENGE "Título" field fix + Windows app), v1.2.0 (2026-12-26, title combinations, federal retentions, review dialog, modality selection), v1.2.1 (2026-12-28, frozen page at the FIN menu, repeated título in the review dialog), v1.3.0 (2026-12-28, Folha de Pagamento, municipal retentions, upload retries and final summary, no more wrong first report).
 
@@ -88,17 +93,25 @@ python3 split_comprovantes.py  --arquivos PDF [PDF ...] --data-lote DDMMAAAA --d
 python3 sienge_relatorio.py    --data-inicio DD/MM/AAAA --data-fim DD/MM/AAAA --empresa CD --data-pasta AAAAMMDD
 python3 extrair_lancamentos.py --data-lote DDMMAAAA --data-pasta AAAAMMDD
 python3 sienge_anexar.py       --data-lote DDMMAAAA --data-pasta AAAAMMDD
+
+# Notas e recibos (independent module)
+python3 notas_baixar.py     --data-inicio DD/MM/AAAA --data-fim DD/MM/AAAA [--empresa CD]   # emits the report, downloads, merges
+python3 notas_baixar.py     --relatorio PDF [--tipos NF,NFS,REC,FAT | TODOS] [--refazer]
+python3 notas_titulos.py    --relatorio PDF      # only reads the report
+python3 notas_consolidar.py --pasta DIR          # only rebuilds the merged PDF
 ```
 
 All scripts fall back to hardcoded defaults (`20042026` / `20260420`) when run without arguments.
 
-When running scripts directly on Windows (not via app.py), launch with `python -u` and redirect output to a log file to avoid buffering. The app.py subprocess launcher already sets `PYTHONUTF8=1` and `PYTHONIOENCODING=utf-8`.
+When running scripts directly on Windows (not via app.py), launch with `python -u` and redirect output to a log file to avoid buffering. The api.py subprocess launcher already sets `PYTHONUTF8=1` and `PYTHONIOENCODING=utf-8`.
 
 ---
 
 ## Purpose
 
-Automates processing of batch payment receipts (*comprovantes de pagamento*) exported from Santander Internet Banking Empresarial:
+Two independent modules in one program: **Anexar comprovantes** (below) and **Baixar notas e recibos** (see "Módulo Notas e Recibos").
+
+The first automates processing of batch payment receipts (*comprovantes de pagamento*) exported from Santander Internet Banking Empresarial:
 
 1. Split multi-page PIX + BOL PDFs into individual files with standardized names
 2. Log into SIENGE, generate the "Contas Pagas" report PDF
@@ -114,35 +127,58 @@ Date formats used across the project:
 - **AAAAMMDD** — used in folder names (e.g. `20260414`)
 
 ```
-~/QuickAttach/                            <- BASE_DIR (user data)
+~/AnexaFacil/                             <- config.pasta_dados() (user data)
 ├── COMPROVANTES/
 │   └── COMPROVANTES_{AAAAMMDD}/         <- source PDFs from Santander
 │       ├── COMPROVANTE {DDMMAAAA} PIX.pdf
 │       └── COMPROVANTE {DDMMAAAA} BOL.pdf
 ├── COMPROVANTES_SEPARADOS/
 │   └── COMPROVANTES_SEP_{AAAAMMDD}/     <- one PDF per comprovante
-└── RELATORIO_CONTAS_PAGAS/
-    └── RELATORIO_CONTAS_{AAAAMMDD}/     <- SIENGE report + matching JSON
-        ├── RELATORIO_CONTAS_PAGAS_{DDMMAAAA}.pdf
-        └── LANCAMENTOS_MATCHED_{DDMMAAAA}.json
+├── RELATORIO_CONTAS_PAGAS/
+│   └── RELATORIO_CONTAS_{AAAAMMDD}/     <- SIENGE report + matching JSON
+│       ├── RELATORIO_CONTAS_PAGAS_{DDMMAAAA}.pdf
+│       └── LANCAMENTOS_MATCHED_{DDMMAAAA}.json
+└── NOTAS_E_RECIBOS/
+    └── NOTAS_{AAAAMMDD}_A_{AAAAMMDD}/   <- report copy, TITULOS.json, DOWNLOADS.json, ANEXOS/, RESUMO.json, merged PDF
 ```
 
-`SCRIPTS_DIR` (`Path(__file__).parent`) and `BASE_DIR` (`Path.home() / 'QuickAttach'`) are separate constants. When the repo is cloned directly to `~/QuickAttach/`, they point to the same directory.
+`config.py` is the only place that knows the data folder. `migrar_dados()` renames `~/QuickAttach` to `~/AnexaFacil` when the app opens; if that fails (file in use), `pasta_dados()` keeps returning the old folder.
 
 ---
 
-## app.py — Interface gráfica
+## Interface
 
-**Framework:** tkinter (built-in). Invokes scripts as subprocesses (`subprocess.Popen`), captures stdout/stderr line-by-line via `queue.Queue` + `root.after(100)`, displays in log widget.
+**pywebview** window (WebView2 on Windows, Qt on Linux) showing local HTML; nothing is loaded from the internet.
 
-**Three-step state machine (0→1→2→0):**
-1. **Subir Comprovantes** (state 0) → `split_comprovantes.py`; on success enables only "Emitir Relatório"
-2. **Emitir Relatório** (state 1) → `sienge_relatorio.py` + `extrair_lancamentos.py` in sequence; on success enables only "Anexar Comprovantes"
-3. **Anexar Comprovantes ao SIENGE** (state 2) → `sienge_anexar.py`; on success resets to state 0 and empties the file list
+- `app.py`: entry point, window, `--run`, `--selftest`.
+- `api.py`: class `Api`, one public method per action (`pywebview.api.<name>()`); does not import webview except for the file dialog, so it can be tested in a headless browser. Attributes start with `_` or pywebview would expose them.
+- `interface/`: `index.html`, `app.css`, `app.js`. File names and SIENGE texts are inserted with `textContent`, **never as HTML**. Dates are typed as dd/mm/aaaa in text fields: `<input type="date">` follows the system language and could show month/day.
 
-**File list:** a single list for every PDF; `identificar_arquivo()` fills the type column. The user chooses what to process only by what is in the list, which is editable only in state 0. Unrecognized files stay in the list in red and are not sent. A PDF with no text at all is the folha if its name contains "FOLHA"; otherwise the app asks.
+Stages run as subprocesses, one routine at a time. Output lines go to "Detalhes"; the page polls `eventos()`. Lines with a meaning for the interface: `[n/m] ...` (progress), `ATENÇÃO: ...` (highlighted status), `ERRO: ...` (last one is the message shown on failure), `AVISO: ...`, `PASTA=...`, `Login OK`. The client reads `ERRO`/`ATENÇÃO` messages: write them in correct Portuguese, with accents.
 
-The batch date field defaults to today's date (`date.today()`) and is overwritten automatically when the user adds a PDF whose filename contains an 8-digit date (DDMMAAAA).
+**Comprovantes, state machine (`_etapa` 0→1→2→0):** `separar` → `emitir` (`sienge_relatorio.py` + `extrair_lancamentos.py`) → review of suggestions (`confirmar`, `aplicar_escolhas`) → `anexar`. The file list is editable only in state 0 and is emptied after a batch with nothing pending. Unrecognized files stay in the list in red and are not sent. A PDF with no text at all is the folha if its name contains "FOLHA"; otherwise the app asks.
+
+The batch date defaults to today and is overwritten when an added PDF has a date in its name (DDMMAAAA) or content (Caixa).
+
+---
+
+## Módulo Notas e Recibos
+
+Downloads the attachments of the títulos in the SIENGE **Contas a Pagar** report and merges notas, recibos and faturas into one PDF, in report order. Strictly read-only in SIENGE: no code here may click Adicionar or Salvar.
+
+| Script | Role |
+|---|---|
+| `notas_relatorio.py` | emits the report by due date (`filterContaPagar.do`) |
+| `notas_titulos.py` | reads the report; aborts if the sum differs from "Total da empresa" |
+| `notas_baixar.py` | orchestrates: report, one login, download (3 passes, resumes from `DOWNLOADS.json`), merge |
+| `notas_consolidar.py` | classifies attachments and builds the PDF (summary page, links, bookmarks) |
+
+- Default types: NF, NFS, REC, FAT (client decision).
+- **Attachments page:** `/sienge/CPG/gridAnexosTitulo.do?entity.tituloPK.nuTitulo=N` works only inside an iframe of a SIENGE page (`sienge_comum.abrir_moldura`); opened directly it redirects to login. It has two lists, título attachments and "Anexos da medição de contrato"; the latter is filled by DWR afterwards, so `listar_anexos` checks the count before trusting it.
+- Títulos without attachments are always checked again: the nota may have been added later.
+- **Classification** is per page: text, then barcode (`zxing-cpp`), then file name. The client's notas are scanned images without text, so the last two do the work: ITF 44 digits not starting with 8 = boleto, Code128 44 digits = DANFE, QR with "nfse" = NFS-e. Boleto and comprovante pages are left out; anything not identified goes in, marked CONFERIR.
+- Images above 200 dpi are reduced in the merged PDF so it fits in an e-mail; the originals stay in `ANEXOS/`.
+- SIENGE allows one session per user. When it asks whether to disconnect the other one, `login_sienge` only warns: the decision belongs to the person, since a colleague may be using that account.
 
 ---
 
@@ -189,7 +225,7 @@ Primary match key: `liquido` value. Disambiguation when multiple SIENGE entries 
 - **Name similarity** — Jaccard token-overlap score between sanitized comprovante name and `credor`
 - **Attach to all** — when best and second-best name scores are tied
 
-**Combinations** (`match_combinations`): after the exact pass, each unmatched comprovante is tested against sums of 2+ unmatched lançamentos (DFS over cents, `MAX_SOLUCOES` / `MAX_PASSOS_BUSCA` caps). Candidates must share a significant name token with the comprovante (`STOPWORDS` removed) — except federal retentions (`FAVORECIDOS_FEDERAIS`: Ministério da Fazenda / Previdência, Receita Federal), where any credor is allowed, and municipal ones (`FAVORECIDOS_MUNICIPAIS`: SEFIN/SEMUT, Secretaria Municipal de Finanças/Tributação, Município/Prefeitura de Natal), where only títulos of the credor "Prefeitura Municipal do Natal" are candidates. Auto-associated only when there is exactly one combination, all títulos share the same `cd_cred`, it is neither federal nor municipal and no título is disputed by another comprovante. Everything else goes to `sugestoes` in the JSON and is confirmed by the user in the app's review dialog (`revisar_sugestoes` in app.py), which moves the chosen ones into `pairs`. A comprovante covering several títulos is attached to **all** of them (client decision). With random values and no credor filter, coincidental exact sums are common — keep federal cases confirmation-only.
+**Combinations** (`match_combinations`): after the exact pass, each unmatched comprovante is tested against sums of 2+ unmatched lançamentos (DFS over cents, `MAX_SOLUCOES` / `MAX_PASSOS_BUSCA` caps). Candidates must share a significant name token with the comprovante (`STOPWORDS` removed) — except federal retentions (`FAVORECIDOS_FEDERAIS`: Ministério da Fazenda / Previdência, Receita Federal), where any credor is allowed, and municipal ones (`FAVORECIDOS_MUNICIPAIS`: SEFIN/SEMUT, Secretaria Municipal de Finanças/Tributação, Município/Prefeitura de Natal), where only títulos of the credor "Prefeitura Municipal do Natal" are candidates. Auto-associated only when there is exactly one combination, all títulos share the same `cd_cred`, it is neither federal nor municipal and no título is disputed by another comprovante. Everything else goes to `sugestoes` in the JSON and is confirmed by the user in the app's review dialog (`aplicar_escolhas` in api.py), which moves the chosen ones into `pairs`. A comprovante covering several títulos is attached to **all** of them (client decision). With random values and no credor filter, coincidental exact sums are common — keep federal cases confirmation-only.
 
 **Credor check in the exact-value pass:** `match()` only pairs títulos whose credor fits the comprovante name (`_mesmo_favorecido`: shared significant token, same leading initials such as "F P S N", federal recipient, SEFIN/Prefeitura, CEF/FGTS). A comprovante with no such título first goes through the combination pass (a combination of its own credor wins); then `sugerir_por_valor()` offers the free títulos of the same value as a **suggestion** ("valor igual, mas o credor tem outro nome"), since nome fantasia, factoring and coincidence cannot be told apart. `match_combinations()` only uses títulos that equal another pending comprovante when there is no combination without them; otherwise they flood the federal search with coincidental sums. On a real batch of 54 receipts this moved 8 pairs to the review dialog.
 
@@ -237,7 +273,7 @@ JSON output:
 
 ## Melhorias pendentes
 
-**Unreleased (on `master` since 2026-12-29, after v1.3.0):** Caixa receipts, automatic type identification with a single file list, results restricted to the current upload, saved approvals, and the credor check in the exact-value pass. One real sample of each Caixa layout (PIX, boleto, DARF) parsed and matched to the right título on the real SIENGE (read-only); upload of Caixa receipts not tested.
+**Unreleased (on `master` since 2026-12-29, after v1.3.0; will be 1.4.0):** new name and data folder, new interface, Notas e Recibos module, Caixa receipts, automatic type identification with a single file list, results restricted to the current upload, saved approvals, and the credor check in the exact-value pass. One real sample of each Caixa layout (PIX, boleto, DARF) parsed and matched to the right título on the real SIENGE (read-only); upload of Caixa receipts not tested.
 
 **Not yet verified on the real SIENGE (released in v1.3.0):** waiting for the Adicionar button, retries and final summary in `sienge_anexar.py` (simulated SIENGE only); upload of the folha PDF; municipal combinations (synthetic data only).
 
@@ -296,7 +332,7 @@ page.wait_for_url(
 
 The post-login URL is `https://escolengenharia.sienge.com.br/sienge/8/index.html` (the `/8/` segment may change with SIENGE versions; do not hardcode it). Do NOT poll `page.url` in a loop or scan `page.context.pages` — the redirect happens in the original tab.
 
-`login_sienge()` returns `page` so the caller can do `page = login_sienge(page, login, senha)`.
+`login_sienge()` (in `sienge_comum.py`, shared by every module) returns `page` so the caller can do `page = login_sienge(page, login, senha)`.
 
 ### Detecção do iFramePage
 
@@ -401,4 +437,4 @@ After "Visualizar", a new tab opens `please_wait_frame.jsp?url=/sienge/viewRepor
 
 ### Windows encoding
 
-Avoid non-ASCII characters in `print()` statements. The Windows console uses cp1252 by default, which cannot encode characters like `→`. Use ASCII alternatives (e.g. `->`) in all user-facing output. The app.py subprocess launcher sets `PYTHONUTF8=1` and `PYTHONIOENCODING=utf-8`, but scripts run directly from the terminal do not have this guarantee.
+Avoid non-ASCII characters in `print()` statements. The Windows console uses cp1252 by default, which cannot encode characters like `→`. Use ASCII alternatives (e.g. `->`) in all user-facing output. The api.py subprocess launcher sets `PYTHONUTF8=1` and `PYTHONIOENCODING=utf-8`, but scripts run directly from the terminal do not have this guarantee.

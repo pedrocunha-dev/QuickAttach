@@ -1,17 +1,23 @@
-# QuickAttach
+# Anexa Fácil
 
-A desktop automation tool that processes batch payment receipts exported from **Santander Internet Banking Empresarial** and uploads them as attachments to their corresponding entries in **SIENGE** — an ERP (Enterprise Resource Planning) platform widely used in Brazilian civil construction.
+*(formerly QuickAttach)*
+
+A desktop tool with two independent modules for **SIENGE**, an ERP platform widely used in Brazilian civil construction: it attaches payment receipts to their entries, and it downloads the invoices and receipts of upcoming payments into a single PDF.
+
+The first module processes batch payment receipts exported from **Santander Internet Banking Empresarial** and uploads them as attachments to their corresponding entries in SIENGE.
 
 ## Overview
 
 In civil construction projects, dozens of payments are made every month to suppliers, subcontractors, and service providers. Each payment generates a receipt (*comprovante de pagamento*) that must be manually attached to its corresponding financial entry in SIENGE for audit and accounting purposes.
 
-QuickAttach automates the entire workflow end-to-end:
+**Attach receipts** automates that workflow end-to-end:
 
 1. **Split** — Takes PIX, boleto and DARF receipt PDFs from Santander and Caixa Econômica Federal and splits them into individual files with standardized names.
 2. **Report** — Logs into SIENGE, generates the *Contas Pagas* (Paid Accounts) report for the given period, and downloads it as a PDF.
 3. **Match** — Parses the SIENGE report and matches each receipt file to its corresponding financial entry (*lançamento*) using the net payment value, with name-similarity disambiguation for duplicates.
 4. **Attach** — Navigates to each matched entry in SIENGE and uploads the receipt as an attachment.
+
+**Download invoices and receipts** reads the *Contas a Pagar* (Accounts Payable) report for a period, issued by the program or supplied as a PDF, downloads the attachments of each entry and merges invoices, receipts and bills into one PDF in report order, with a summary of what is missing or needs checking. It never changes anything in SIENGE.
 
 ## Requirements
 
@@ -35,7 +41,9 @@ This installs all Python dependencies, downloads the Playwright Chromium browser
 To install manually:
 
 ```bash
-pip3 install pymupdf playwright requests pdfplumber
+pip3 install pymupdf playwright requests pdfplumber zxing-cpp pillow pywebview==6.2.1
+# Linux also needs a Qt web view:
+pip3 install --prefer-binary --only-binary PyQt6,PyQt6-Qt6,PyQt6-sip,PyQt6-WebEngine,PyQt6-WebEngine-Qt6 qtpy PyQt6 PyQt6-WebEngine
 python3 -m playwright install chromium
 ```
 
@@ -61,7 +69,7 @@ python3 app.py        # Linux
 pythonw app.py        # Windows
 ```
 
-The GUI guides you through the three steps sequentially. Enter the batch date (DD/MM/YYYY) and the SIENGE company code, then run each step in order.
+The window runs locally (no server or hosting) and guides you through each module step by step.
 
 ### CLI
 
@@ -72,14 +80,17 @@ python3 split_comprovantes.py  --arquivos PDF [PDF ...] --data-lote DDMMAAAA --d
 python3 sienge_relatorio.py    --data-inicio DD/MM/AAAA --data-fim DD/MM/AAAA --empresa CD --data-pasta AAAAMMDD
 python3 extrair_lancamentos.py --data-lote DDMMAAAA --data-pasta AAAAMMDD
 python3 sienge_anexar.py       --data-lote DDMMAAAA --data-pasta AAAAMMDD
+
+python3 notas_baixar.py        --data-inicio DD/MM/AAAA --data-fim DD/MM/AAAA --empresa CD
+python3 notas_baixar.py        --relatorio PDF --tipos NF,NFS,REC,FAT
 ```
 
 ## Data folder structure
 
-QuickAttach stores all files under `~/QuickAttach/`:
+All files are stored under `~/AnexaFacil/`:
 
 ```
-~/QuickAttach/
+~/AnexaFacil/
 ├── COMPROVANTES/
 │   └── COMPROVANTES_{AAAAMMDD}/          # source PDFs from Santander
 │       ├── COMPROVANTE {DDMMAAAA} PIX.pdf
@@ -89,10 +100,13 @@ QuickAttach stores all files under `~/QuickAttach/`:
 │   └── COMPROVANTES_SEP_{AAAAMMDD}/      # one PDF per receipt
 │       └── COMPROVANTE-{DDMMAAAA}-{VALOR}-{NOME}.pdf
 │
-└── RELATORIO_CONTAS_PAGAS/
-    └── RELATORIO_CONTAS_{AAAAMMDD}/      # SIENGE report + matching results
-        ├── RELATORIO_CONTAS_PAGAS_{DDMMAAAA}.pdf
-        └── LANCAMENTOS_MATCHED_{DDMMAAAA}.json
+├── RELATORIO_CONTAS_PAGAS/
+│   └── RELATORIO_CONTAS_{AAAAMMDD}/      # SIENGE report + matching results
+│       ├── RELATORIO_CONTAS_PAGAS_{DDMMAAAA}.pdf
+│       └── LANCAMENTOS_MATCHED_{DDMMAAAA}.json
+│
+└── NOTAS_E_RECIBOS/
+    └── NOTAS_{AAAAMMDD}_A_{AAAAMMDD}/    # report, attachments and merged PDF
 ```
 
 Date format conventions:
@@ -107,7 +121,8 @@ Date format conventions:
 | [pdfplumber](https://github.com/jsvine/pdfplumber) | Structured table extraction from SIENGE report |
 | [Playwright](https://playwright.dev/python/) | Browser automation for SIENGE (Chromium) |
 | [requests](https://docs.python-requests.org/) | Downloading report PDFs via authenticated session |
-| tkinter | Cross-platform desktop GUI (Python built-in) |
+| [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) | Barcode reading in scanned documents |
+| [pywebview](https://pywebview.flowrl.com/) | Local desktop window (HTML/CSS/JS) |
 
 ## License
 
