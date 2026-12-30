@@ -177,9 +177,10 @@ Downloads the attachments of the títulos in the SIENGE **Contas a Pagar** repor
 |---|---|
 | `notas_relatorio.py` | emits the report by due date (`filterContaPagar.do`) |
 | `notas_titulos.py` | reads the report; aborts if the sum differs from "Total da empresa" |
-| `notas_baixar.py` | orchestrates: report, one login, download (3 passes, resumes from `DOWNLOADS.json`), merge |
+| `notas_baixar.py` | orchestrates: report, one login, download (3 passes, resumes from `DOWNLOADS.json`), check |
 | `notas_consolidar.py` | classifies attachments and builds the PDF (summary page, links, bookmarks) |
 
+- **Two steps** (client request): `conferir()` classifies everything and writes `RESUMO.json`, always in full; the result screen then asks for the format and `gerar()` (`--conferido --formato completo|documentos`) builds the PDF from that file, without classifying again. `documentos` has the same documents, without the summary pages and without fully white pages, in a separate file (`_SOMENTE_DOCUMENTOS`). Unidentified pages go into both. From the command line, `notas_baixar.py` stops at the check unless `--formato` is given.
 - Default types: NF, NFS, REC, FAT (client decision).
 - **Attachments page:** `/sienge/CPG/gridAnexosTitulo.do?entity.tituloPK.nuTitulo=N` works only inside an iframe of a SIENGE page (`sienge_comum.abrir_moldura`); opened directly it redirects to login. It has two lists, título attachments and "Anexos da medição de contrato"; the latter is filled by DWR afterwards, so `listar_anexos` checks the count before trusting it.
 - Títulos without attachments are always checked again: the nota may have been added later.
@@ -283,7 +284,7 @@ JSON output:
 
 ## Melhorias pendentes
 
-**In `master`, not released yet (after v1.4.1):** bank code in the file name, both banks attached, automatic e-mail at login. The e-mail step was tested on the real login page with submission blocked; the full login and the upload were not.
+**In `master`, not released yet (after v1.4.1):** bank code in the file name, both banks attached, automatic e-mail at login, choice of PDF format in the notas module (new client manual needed; checked on a real downloaded week, without SIENGE). The e-mail step was tested on the real login page with submission blocked; the full login and the upload were not.
 
 **Released in v1.4.0:** new name and data folder, new interface, Notas e Recibos module, Caixa receipts, automatic type identification with a single file list, results restricted to the current upload, saved approvals, and the credor check in the exact-value pass. One real sample of each Caixa layout (PIX, boleto, DARF) parsed and matched to the right título on the real SIENGE (read-only); upload of Caixa receipts not tested.
 

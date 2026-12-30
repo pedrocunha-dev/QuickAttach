@@ -153,7 +153,7 @@ svg { width: 100%; display: block; margin: 2mm 0 4mm; break-inside: avoid; } svg
 <tr><td>Gerais</td><td><code>inicio</code>, <code>eventos</code>, <code>cancelar</code>, <code>abrir</code>, <code>salvar_credenciais</code></td></tr>
 <tr><td>Lista de arquivos</td><td><code>adicionar_arquivos</code>, <code>responder_folha</code>, <code>remover_arquivo</code>, <code>recomecar</code></td></tr>
 <tr><td>Comprovantes</td><td><code>separar</code>, <code>emitir</code>, <code>confirmar</code>, <code>anexar</code></td></tr>
-<tr><td>Notas</td><td><code>escolher_relatorio</code>, <code>baixar_notas</code></td></tr></table>
+<tr><td>Notas</td><td><code>escolher_relatorio</code>, <code>baixar_notas</code>, <code>gerar_notas</code></td></tr></table>
 <h2>Do Python para o JavaScript</h2>
 <p>As rotinas são demoradas, então o método retorna logo e o trabalho segue em uma thread. A tela chama <code>eventos()</code> a cada 250 ms e recebe o que se acumulou. Os tipos de evento são <code>log</code>, <code>progresso</code>, <code>alerta</code>, <code>login_ok</code> e <code>fim</code>.</p>
 <h2>Protocolo de texto das etapas</h2>
@@ -237,7 +237,7 @@ COMPROVANTE-05012027-45000,00-FOLHA_DE_PAGAMENTO.pdf      (folha: sem banco)</pr
 <li><b>Relatório.</b> <code>notas_relatorio.py</code> emite o Contas a Pagar do período, ou o usuário fornece um PDF já emitido.</li>
 <li><b>Leitura.</b> <code>notas_titulos.py</code> extrai os títulos e compara a soma com o "Total da empresa". Se divergir, nada é baixado: um título perdido na leitura passaria despercebido.</li>
 <li><b>Download.</b> <code>notas_baixar.py</code> abre a lista de anexos de cada título, confere a quantidade informada pelo SIENGE e baixa os arquivos. São até três passagens, com retomada pelo <code>DOWNLOADS.json</code>.</li>
-<li><b>Classificação e montagem.</b> <code>notas_consolidar.py</code> decide o que entra e gera o PDF na ordem do relatório.</li></ol>
+<li><b>Classificação e montagem.</b> <code>notas_consolidar.py</code> decide o que entra (<code>conferir()</code>) e, depois que o usuário escolhe o formato na tela, gera o PDF na ordem do relatório (<code>gerar()</code>).</li></ol>
 <p>Emissão e download usam o mesmo login, porque o SIENGE pode pedir um código por e-mail a cada acesso. Títulos sem anexo são sempre consultados de novo, pois a nota pode ter sido incluída depois.</p>
 <h2>Classificação dos anexos</h2>
 <p>Muitas notas são digitalizações sem texto. Cada página passa pelo primeiro critério aplicável, e o nome do arquivo ajuda quando o conteúdo não resolve:</p>
@@ -247,7 +247,8 @@ COMPROVANTE-05012027-45000,00-FOLHA_DE_PAGAMENTO.pdf      (folha: sem banco)</pr
 <tr><td>Nome do arquivo</td><td>Palavras como NF, BOLETO e RECIBO.</td></tr></table>
 <p>Boletos e comprovantes ficam de fora, inclusive quando são páginas de um PDF que também contém a nota. O que não foi identificado <b>entra</b> no PDF e é marcado para conferência.</p>
 <h2>PDF gerado</h2>
-<ul><li>Começa com um resumo, com links para cada documento, e tem marcadores por título.</li>
+<ul><li>Formato <code>completo</code>: começa com o resumo e as pendências, com links para cada documento. Formato <code>documentos</code>: os mesmos documentos, sem o resumo e sem páginas totalmente brancas. Os dois têm marcadores por título.</li>
+<li>A conferência é sempre feita antes. A geração parte do <code>RESUMO.json</code>, sem classificar de novo.</li>
 <li>Imagens acima de 200 dpi são reduzidas, para o arquivo caber em um e-mail. Os originais ficam em <code>ANEXOS/</code>.</li>
 <li><code>RESUMO.json</code> guarda a situação de cada título, usada na tela de resultado.</li></ul>
 <div class="nota"><b>Regra do módulo:</b> ele é somente leitura. Nenhum código aqui deve clicar em Adicionar ou Salvar no SIENGE.</div></section>
@@ -288,7 +289,7 @@ COMPROVANTE-05012027-45000,00-FOLHA_DE_PAGAMENTO.pdf      (folha: sem banco)</pr
     ├── RELATORIO_CONTAS_A_PAGAR.pdf
     ├── TITULOS.json, DOWNLOADS.json, RESUMO.json
     ├── ANEXOS/{título}/
-    └── NOTAS_E_RECIBOS_{início}_a_{fim}.pdf</pre>
+    └── NOTAS_E_RECIBOS_{início}_a_{fim}.pdf, …_SOMENTE_DOCUMENTOS.pdf</pre>
 <p>Datas aparecem como <code>AAAAMMDD</code> em pastas e <code>DDMMAAAA</code> em arquivos.</p>
 <table><thead><tr><th>Arquivo</th><th>Conteúdo</th></tr></thead>
 <tr><td><code>MODALIDADES.json</code></td><td>Tipo de cada comprovante: PIX, BOL ou FOLHA. Acumula entre envios.</td></tr>

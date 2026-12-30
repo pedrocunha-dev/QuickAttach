@@ -61,12 +61,12 @@ function tabela(titulos, linhas) {
 }
 
 async function iniciar(modulo, texto, chamada, onde) {
-  $(onde).replaceChildren();
   const r = await chamada();
   if (r.erro) {
     if (r.erro.includes('Configurações')) mostrarTela('config');
     return avisar('Falta uma informação', r.erro);
   }
+  $(onde).replaceChildren();
   rodando = modulo; alerta = '';
   $('detalhes').textContent = ''; $('status').textContent = texto;
   $('barra').firstElementChild.style.width = '0';
@@ -239,19 +239,31 @@ $('n-baixar').onclick = () => iniciar('notas', 'Abrindo o SIENGE…', () => api.
   tipos: tiposMarcados(), refazer: $('n-refazer').checked }), 'n-resultado');
 
 const SITUACAO = { 'SEM DOCUMENTO': 'Sem documento', CONFERIR: 'Conferir', 'FALHA NO DOWNLOAD': 'Falha no download' };
+const FORMATOS = [
+  ['completo', 'PDF com relatório de conferências + documentos', 'Começa com as pendências e os títulos sem anexo. Para conferir e enviar à obra.'],
+  ['documentos', 'PDF somente com documentos', 'Os mesmos documentos, na mesma ordem, sem o relatório.']];
 function fimNotas(e) {
-  if (!e.ok) return resultado('n-resultado', 'erro', 'Não foi possível concluir', paragrafo(e.erro));
+  if (!e.contagem) return resultado('n-resultado', 'erro', 'Não foi possível concluir', paragrafo(e.erro));
   $('n-refazer').checked = false;
   const total = Object.values(e.contagem).reduce((a, b) => a + b, 0), ok = e.contagem.OK || 0;
-  const botao = (texto, classe, alvo) => el('button', { className: classe, textContent: texto,
-    onclick: async () => { const r = await api.abrir(alvo); if (r.erro) avisar('Não foi possível abrir', r.erro); } });
+  const botao = (texto, classe, onclick) => el('button', { className: classe, textContent: texto, onclick });
+  const abrir = alvo => async () => { const r = await api.abrir(alvo); if (r.erro) avisar('Não foi possível abrir', r.erro); };
+  const opcoes = FORMATOS.map(([formato, nome, texto]) => {
+    const pdf = e.pdfs[formato];
+    return el('div', { className: 'formato' },
+      el('div', {}, el('strong', { textContent: nome }), paragrafo(pdf ? `Pronto, com ${plural(pdf.paginas, 'página', 'páginas')}.` : texto)),
+      pdf ? botao('Abrir PDF', 'principal', abrir(pdf.caminho))
+        : botao('Gerar', 'secundario', () => iniciar('notas', 'Montando o PDF…', () => api.gerar_notas(formato), 'n-resultado')));
+  });
   resultado('n-resultado', ok === total ? 'bom' : 'atencao',
-    ok === total ? 'PDF pronto' : `PDF pronto, com ${plural(total - ok, 'título para conferir', 'títulos para conferir')}`,
-    paragrafo(`${ok} de ${plural(total, 'título', 'títulos')} sem pendência, ${plural(e.paginas, 'página', 'páginas')}.` +
-      (e.retiradas ? ` ${plural(e.retiradas, 'página de boleto ou comprovante ficou', 'páginas de boleto ou comprovante ficaram')} de fora.` : '')),
+    ok === total ? 'Conferência concluída' : `Conferência concluída, com ${plural(total - ok, 'título para conferir', 'títulos para conferir')}`,
+    paragrafo(`${ok} de ${plural(total, 'título', 'títulos')} sem pendência.` +
+      (e.retiradas ? ` ${plural(e.retiradas, 'página de boleto ou comprovante fica', 'páginas de boleto ou comprovante ficam')} de fora.` : '')),
     e.pendentes.length ? tabela(['Título', 'Documento', 'Credor', 'Valor', 'Situação'], e.pendentes.map(p =>
       [p.titulo, p.documento, p.credor, p.valor, SITUACAO[p.situacao] + (p.detalhe ? `: ${p.detalhe}` : '')])) : '',
-    el('div', { className: 'linha' }, botao('Abrir PDF', 'principal', e.pdf), botao('Abrir pasta', 'secundario', e.pasta)));
+    el('h2', { textContent: 'Escolha o formato do PDF' }), paragrafo('Você pode gerar um ou os dois.'), ...opcoes,
+    el('div', { className: 'linha' }, botao('Abrir pasta', 'simples', abrir(e.pasta))));
+  if (!e.ok) avisar('Não foi possível gerar o PDF', e.erro);
 }
 
 // ── Configurações ─────────────────────────────────────────────────────────

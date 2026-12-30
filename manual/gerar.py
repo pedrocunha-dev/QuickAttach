@@ -76,8 +76,10 @@ def telas(browser, pasta: Path, versao: str) -> None:
     page.locator('#andamento').screenshot(path=str(pasta / 'n2.png'))
     page.evaluate('__notas()')
     page.wait_for_selector('#n-resultado .resultado')
-    foto('n3', ['<#n-resultado h2', '<#n-resultado table', '#n-resultado .principal', '#n-resultado .secundario'],
-         altura=500, no_fim=True)
+    page.click('.formato button')
+    page.wait_for_selector('.formato .principal')
+    foto('n3', ['<#n-resultado h2', '<#n-resultado table', '<.formato', '<.formato:nth-of-type(2)', '#n-resultado .simples'],
+         altura=680, no_fim=True)
     page.close()
 
 

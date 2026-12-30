@@ -18,6 +18,8 @@ ANEXOS_DIR = 'ANEXOS'
 DOWNLOADS = 'DOWNLOADS.json'   # {titulo: {status, arquivos: [{nome, arquivo}]}} (notas_baixar.py)
 RESUMO = 'RESUMO.json'         # lido pela interface
 IMAGENS = {'.jpg', '.jpeg', '.png', '.bmp', '.gif', '.tif', '.tiff', '.webp'}
+# Formato do PDF final: final do nome do arquivo
+FORMATOS = {'completo': '', 'documentos': '_SOMENTE_DOCUMENTOS'}
 CONFERIR = 'NAO IDENTIFICADO'
 ENTRAM = ('NOTA FISCAL', 'RECIBO', 'FATURA', CONFERIR)
 
@@ -313,73 +315,121 @@ def _reduzir_imagens(doc):
                 print(f'  AVISO: imagem mantida no tamanho original ({type(e).__name__})')
 
 
-def consolidar(pasta, tipos):
+def _contar(itens):
+    contagem = {}
+    for i in itens:
+        contagem[i['situacao']] = contagem.get(i['situacao'], 0) + 1
+    return contagem
+
+
+def _gravar_resumo(pasta, resumo):
+    resumo['contagem'] = _contar(resumo['titulos'])
+    (pasta / RESUMO).write_text(json.dumps(resumo, ensure_ascii=False, indent=2), encoding='utf-8')
+
+
+def conferir(pasta, tipos):
+    """Classifica os anexos e aponta as pendências, sem gerar PDF. Grava e retorna RESUMO.json.
+
+    É sempre feita por inteiro: o formato escolhido depois só muda o arquivo final.
+    """
     dados, itens = analisar(pasta, tipos)
     if not itens:
         raise SystemExit('ERRO: nenhum título dos tipos escolhidos neste período.')
-
-    corpo, marcas = fitz.open(), []
-    inicio_de, retiradas = {}, 0
+    retiradas = 0
     for i in itens:
-        for a in list(i['entra']):
+        for a in i['entra']:
+            if a['paginas'] is not None:
+                with abrir(Path(a['caminho'])) as doc:
+                    retiradas += len(doc) - len(a['paginas'])
+    resumo = {'empresa': dados['empresa'], 'inicio': dados['inicio'], 'fim': dados['fim'],
+              'tipos': tipos, 'retiradas': retiradas, 'pdfs': {}, 'titulos': itens}
+    _gravar_resumo(pasta, resumo)
+    if retiradas:
+        print(f'  {retiradas} pagina(s) de boleto ou comprovante ficam fora do PDF')
+    return resumo
+
+
+def _em_branco(page):
+    """True só para página totalmente branca; digitalização de folha vazia não conta."""
+    pix = page.get_pixmap(colorspace=fitz.csGRAY)
+    return pix.is_unicolor and pix.pixel(0, 0) == (255,)
+
+
+def gerar(pasta, formato):
+    """Monta o PDF a partir da conferência já feita. formato: ver FORMATOS. Retorna o caminho."""
+    try:
+        resumo = json.loads((pasta / RESUMO).read_text(encoding='utf-8'))
+        itens, tipos = resumo['titulos'], resumo['tipos']
+    except (OSError, ValueError, KeyError):
+        raise SystemExit('ERRO: a conferência deste período não foi encontrada. Baixe os documentos novamente.')
+    completo = formato == 'completo'
+
+    corpo, marcas, inicio_de = fitz.open(), [], {}
+    for i in itens:
+        for a in i['entra']:
+            antes = len(corpo)
             try:
                 with abrir(Path(a['caminho'])) as doc:
-                    antes = len(corpo)
-                    if a['paginas'] is not None and len(a['paginas']) < len(doc):
-                        retiradas += len(doc) - len(a['paginas'])
-                        doc.select(a['paginas'])
+                    paginas = a['paginas'] if a['paginas'] is not None else list(range(len(doc)))
+                    if not completo:
+                        paginas = [n for n in paginas if not _em_branco(doc[n])]
+                    if not paginas:
+                        continue
+                    if len(paginas) < len(doc):
+                        doc.select(paginas)
                     corpo.insert_pdf(doc)
             except Exception as e:
-                i['avisos'].append(f"{a['nome']}: não foi possível incluir ({type(e).__name__})")
+                aviso = f"{a['nome']}: não foi possível incluir ({type(e).__name__})"
+                if aviso not in i['avisos']:
+                    i['avisos'].append(aviso)
                 i['situacao'] = 'CONFERIR'
-                i['entra'].remove(a)
-                i['fora'].append(a)
                 continue
             if i['titulo'] not in inicio_de:
                 inicio_de[i['titulo']] = antes
                 marcas.append([1, f"{i['titulo']} - {i['tipo']} {i['numero']} - {i['credor']}", antes])
-
-    # O resumo vem antes, e o número de páginas dele desloca as demais
-    n = len(_paginas_do_resumo(dados, itens, {t: 9999 for t in inicio_de}, tipos)[0])
-    pagina_de = {t: p + n + 1 for t, p in inicio_de.items()}
-    final, links = _paginas_do_resumo(dados, itens, pagina_de, tipos)
-    assert len(final) == n
+    if not len(corpo) and not completo:
+        raise SystemExit('ERRO: nenhum documento foi encontrado, então não há o que incluir no PDF '
+                         'somente com documentos.')
     if len(corpo):
         _reduzir_imagens(corpo)
-        final.insert_pdf(corpo)
-    for num, y, pag in links:
-        final[num].insert_link({'kind': fitz.LINK_GOTO, 'from': fitz.Rect(36, y - 22, 565, y - 10),
-                                'page': pag - 1})
-    final.set_toc([[1, 'Resumo', 1]] + [[nv, tit, p + n + 1] for nv, tit, p in marcas])
 
-    a, b = (d.replace('/', '-') for d in (dados['inicio'], dados['fim']))
-    destino = pasta / f'NOTAS_E_RECIBOS_{a}_a_{b}.pdf'
+    if completo:
+        # O resumo vem antes, e o número de páginas dele desloca as demais
+        n = len(_paginas_do_resumo(resumo, itens, {t: 9999 for t in inicio_de}, tipos)[0])
+        pagina_de = {t: p + n + 1 for t, p in inicio_de.items()}
+        final, links = _paginas_do_resumo(resumo, itens, pagina_de, tipos)
+        assert len(final) == n
+        if len(corpo):
+            final.insert_pdf(corpo)
+        for num, y, pag in links:
+            final[num].insert_link({'kind': fitz.LINK_GOTO, 'from': fitz.Rect(36, y - 22, 565, y - 10),
+                                    'page': pag - 1})
+        final.set_toc([[1, 'Resumo', 1]] + [[nv, tit, p + n + 1] for nv, tit, p in marcas])
+    else:
+        final = corpo
+        final.set_toc([[nv, tit, p + 1] for nv, tit, p in marcas])
+
+    a, b = (d.replace('/', '-') for d in (resumo['inicio'], resumo['fim']))
+    destino = pasta / f'NOTAS_E_RECIBOS_{a}_a_{b}{FORMATOS[formato]}.pdf'
     try:
         final.save(destino, garbage=3, deflate=True)
     except Exception as e:
         raise SystemExit(f'ERRO: não foi possível gravar {destino.name} ({type(e).__name__}). '
                          'Se ele estiver aberto, feche e tente de novo.')
-    contagem = {}
-    for i in itens:
-        contagem[i['situacao']] = contagem.get(i['situacao'], 0) + 1
-    (pasta / RESUMO).write_text(json.dumps(
-        {'pdf': str(destino), 'paginas': len(final), 'retiradas': retiradas,
-         'contagem': contagem, 'titulos': itens},
-        ensure_ascii=False, indent=2), encoding='utf-8')
-    if retiradas:
-        print(f'  {retiradas} pagina(s) de boleto ou comprovante ficaram fora do PDF')
-    return destino, itens, contagem
+    resumo['pdfs'][formato] = {'caminho': str(destino), 'paginas': len(final)}
+    _gravar_resumo(pasta, resumo)
+    print(f'PDF: {destino} ({len(final)} páginas)')
+    return destino
 
 
-def imprimir_resumo(destino, itens, contagem):
-    print(f'\n=== RESUMO ({len(itens)} títulos) ===')
-    for situacao, quantidade in contagem.items():
+def imprimir_resumo(resumo):
+    print(f"\n=== RESUMO ({len(resumo['titulos'])} títulos) ===")
+    for situacao, quantidade in resumo['contagem'].items():
         print(f'  {situacao}: {quantidade}')
-    for i in itens:
+    for i in resumo['titulos']:
         if i['situacao'] != 'OK':
             print(f"  {i['titulo']} {i['credor']}: {i['situacao']}"
                   + (f' ({detalhar(i)})' if detalhar(i) else ''))
-    print(f'PDF: {destino}')
 
 
 def main():
@@ -387,11 +437,17 @@ def main():
     parser.add_argument('--pasta', required=True, help='Pasta do período (com TITULOS.json)')
     parser.add_argument('--tipos', default='NF,NFS,REC,FAT', type=lista_tipos,
                         help='Tipos separados por virgula, ou TODOS')
+    parser.add_argument('--formato', choices=FORMATOS, default='completo',
+                        help='completo: relatorio de conferencias + documentos; documentos: so os documentos')
+    parser.add_argument('--conferido', action='store_true',
+                        help='Usa a conferencia ja gravada, sem classificar os anexos de novo')
     args = parser.parse_args()
     pasta = Path(args.pasta)
-    dados = json.loads((pasta / TITULOS).read_text(encoding='utf-8'))
-    tipos = args.tipos or list(dict.fromkeys(t['tipo'] for t in dados['titulos']))
-    imprimir_resumo(*consolidar(pasta, tipos))
+    if not args.conferido:
+        dados = json.loads((pasta / TITULOS).read_text(encoding='utf-8'))
+        imprimir_resumo(conferir(pasta, args.tipos or list(dict.fromkeys(t['tipo'] for t in dados['titulos']))))
+    print('Montando o PDF...')
+    gerar(pasta, args.formato)
 
 
 if __name__ == '__main__':

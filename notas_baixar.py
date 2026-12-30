@@ -9,7 +9,7 @@ from playwright.sync_api import sync_playwright
 
 import sienge_comum as comum
 from navegador import launch_browser, new_context
-from notas_consolidar import ANEXOS_DIR, DOWNLOADS, consolidar, imprimir_resumo
+from notas_consolidar import ANEXOS_DIR, DOWNLOADS, FORMATOS, conferir, gerar, imprimir_resumo
 from notas_relatorio import emitir
 from notas_titulos import TITULOS, data_valida, gravar_titulos, lista_tipos
 
@@ -165,6 +165,8 @@ def main():
     parser.add_argument('--tipos', default='NF,NFS,REC,FAT', type=lista_tipos,
                         help='Tipos separados por virgula, ou TODOS')
     parser.add_argument('--refazer', action='store_true', help='Baixa de novo o que já foi baixado')
+    parser.add_argument('--formato', choices=FORMATOS,
+                        help='Gera tambem o PDF; sem isto, termina na conferencia')
     args = parser.parse_args()
     if args.data_inicio and not args.data_fim:
         parser.error('informe --data-fim')
@@ -207,8 +209,10 @@ def main():
     if falhas:
         print(f"\nAVISO: {len(falhas)} título(s) sem download: {', '.join(falhas)}")
 
-    print('\nMontando o PDF...')
-    imprimir_resumo(*consolidar(pasta, tipos))
+    print('\nConferindo os documentos...')
+    imprimir_resumo(conferir(pasta, tipos))
+    if args.formato:
+        gerar(pasta, args.formato)
 
 
 if __name__ == '__main__':

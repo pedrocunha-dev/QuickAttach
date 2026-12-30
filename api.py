@@ -170,6 +170,7 @@ class Api:
         self._etapa = 0            # 0 separar | 1 emitir | 2 anexar
         self._lote = ('', '', '')  # (DD/MM/AAAA, DDMMAAAA, AAAAMMDD) do envio atual
         self._pasta_notas = None
+        self._pasta_conferida = None   # período pronto para gerar o PDF
 
     # ── Geral ────────────────────────────────────────────────────────────────
 
@@ -529,11 +530,24 @@ class Api:
             return {'acao': 'notas', **self._resumo_notas(Path(pasta))}
         return self._executar('notas', [script_cmd('notas_baixar', *args)], fim_notas)
 
+    def gerar_notas(self, formato: str) -> dict:
+        """Gera o PDF da última conferência. formato: 'completo' ou 'documentos'."""
+        from notas_consolidar import FORMATOS
+        pasta = self._pasta_conferida
+        if formato not in FORMATOS or not pasta:
+            return {'erro': 'Baixe os documentos primeiro.'}
+
+        def fim(rc, linhas):   # com erro também: a tela volta a oferecer as opções
+            return {'acao': 'gerar', 'formato': formato, **self._resumo_notas(pasta)}
+        return self._executar('notas', [script_cmd('notas_consolidar', '--pasta', str(pasta),
+                                                   '--conferido', '--formato', formato)], fim)
+
     def _resumo_notas(self, pasta: Path) -> dict:
         from notas_consolidar import RESUMO, detalhar
         r = _ler_json(pasta / RESUMO, {})
+        self._pasta_conferida = pasta
         return {
-            'pdf': r['pdf'], 'pasta': str(pasta), 'paginas': r['paginas'], 'retiradas': r['retiradas'],
+            'pdfs': r['pdfs'], 'pasta': str(pasta), 'retiradas': r['retiradas'],
             'contagem': r['contagem'],
             'pendentes': [{'titulo': t['titulo'], 'documento': f"{t['tipo']} {t['numero']}",
                            'credor': t['credor'], 'valor': _fmt_valor(t['valor']),

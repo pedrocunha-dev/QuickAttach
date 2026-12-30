@@ -45,9 +45,9 @@ td:first-child { font-weight: 600; width: 34%; } .larga td:first-child { width: 
 <rect x="390" y="186" width="280" height="66" rx="8"/><rect x="390" y="278" width="280" height="66" rx="8"/><rect x="390" y="370" width="280" height="66" rx="8"/><rect x="390" y="462" width="280" height="66" rx="8"/></g>
 <rect x="30" y="370" width="280" height="66" rx="8" fill="#fff6df" stroke="#d99a10" stroke-width="1.4"/>
 <g font-size="14" font-weight="700" fill="#14305c"><text x="170" y="213">1. Adicionar os comprovantes</text><text x="170" y="305">2. Encontrar os títulos</text><text x="170" y="397">Conferir as associações</text><text x="170" y="489">3. Anexar no SIENGE</text>
-<text x="530" y="213">Escolher o período</text><text x="530" y="305">Escolher os documentos</text><text x="530" y="397">Baixar e juntar</text><text x="530" y="489">Conferir o resultado</text></g>
+<text x="530" y="213">Escolher o período</text><text x="530" y="305">Escolher os documentos</text><text x="530" y="397">Baixar e conferir</text><text x="530" y="489">Gerar o PDF</text></g>
 <g font-size="12" fill="#566178"><text x="170" y="234">PDFs do banco, de uma única data</text><text x="170" y="326">o programa consulta o SIENGE</text><text x="170" y="418">só quando houver dúvida</text><text x="170" y="510">cada comprovante vai para o seu título</text>
-<text x="530" y="234">ou usar um relatório em PDF</text><text x="530" y="326">notas, recibos, faturas</text><text x="530" y="418">o programa busca no SIENGE</text><text x="530" y="510">um só PDF, com resumo</text></g>
+<text x="530" y="234">ou usar um relatório em PDF</text><text x="530" y="326">notas, recibos, faturas</text><text x="530" y="418">o programa busca no SIENGE</text><text x="530" y="510">com ou sem o relatório</text></g>
 <rect x="30" y="566" width="640" height="58" rx="8" fill="#eef1f6" stroke="#d5dbe6"/><text x="350" y="591" font-size="14" font-weight="700" fill="#14305c">Configurações</text><text x="350" y="611" font-size="12" fill="#566178">usuário e senha do SIENGE, usados pelos dois trabalhos</text>
 </g></svg>
 <table class="larga"><tr><th>Você quer…</th><th>Vá para</th></tr>
@@ -97,26 +97,28 @@ td:first-child { font-weight: 600; width: 34%; } .larga td:first-child { width: 
 <tr><td>Não anexado</td><td>Não foi enviado. Leia o motivo e repita os passos, ou anexe à mão. O que já estava no título não é duplicado.</td></tr></table></section>
 
 <section id="notas"><h1>Baixar notas e recibos</h1>
-<p>Use antes de pagar. O programa lê o relatório de Contas a Pagar, baixa os documentos de cada título e junta tudo em um só PDF, na ordem do relatório. Ele <b>só consulta</b>: nada é alterado no SIENGE.</p>
+<p>Use antes de pagar. O programa lê o relatório de Contas a Pagar, baixa os documentos de cada título, aponta o que falta e junta tudo em um PDF, na ordem do relatório. Ele <b>só consulta</b>: nada é alterado no SIENGE.</p>
 <figure><img src="{{img}}/n1.png" alt="Tela Baixar notas e recibos"></figure>
 <ol class="legenda"><li><b>Origem da lista:</b> escolha <b>Emitir no SIENGE</b> para o programa buscar o relatório, ou <b>Já tenho o relatório em PDF</b> para usar um relatório "Contas a Pagar" que você já emitiu.</li>
 <li><b>Vencimento e empresa:</b> informe o período dos títulos.</li>
 <li><b>Documentos:</b> nota fiscal, nota de serviço, recibo e fatura já vêm marcados. Mude se precisar.</li>
 <li><b>Baixar de novo:</b> marque só se um anexo foi trocado no SIENGE. Normalmente o programa aproveita o que já baixou.</li>
-<li><b>Baixar e juntar em um PDF:</b> começa o trabalho.</li></ol>
+<li><b>Baixar e conferir:</b> começa o trabalho. O PDF é gerado depois, no formato que você escolher.</li></ol>
 <h2>Acompanhar</h2>
 <figure><img src="{{img}}/n2.png" alt="Andamento"></figure>
 <p>A barra mostra quantos títulos já foram consultados. <b>Parar</b> interrompe; ao começar de novo, o programa continua de onde parou. <b>Detalhes</b> mostra o registro técnico, útil para pedir ajuda.</p>
-<h2>Conferir o resultado</h2>
+<h2 class="nova">Conferir o resultado e gerar o PDF</h2>
+<p>Ao terminar, o programa mostra as pendências e pergunta como você quer o PDF. A conferência é sempre feita; a escolha só muda o arquivo final.</p>
 <figure><img src="{{img}}/n3.png" alt="Resultado das notas"></figure>
-<ol class="legenda"><li><b>Resumo:</b> quantos títulos estão sem pendência e quantas páginas de boleto ou comprovante ficaram de fora.</li>
+<ol class="legenda"><li><b>Resumo:</b> quantos títulos estão sem pendência e quantas páginas de boleto ou comprovante ficam de fora.</li>
 <li><b>Tabela:</b> os títulos que precisam da sua atenção.</li>
-<li><b>Abrir PDF:</b> o arquivo começa com um resumo; clique em um título para ir direto ao documento.</li>
+<li><b>PDF com relatório de conferências + documentos:</b> começa com o resumo e as pendências. Use para conferir e para falar com a obra.</li>
+<li><b>PDF somente com documentos:</b> os mesmos documentos, na mesma ordem, sem o relatório.</li>
 <li><b>Abrir pasta:</b> mostra também cada anexo separado.</li></ol>
 <table><tr><th>Situação</th><th>O que fazer</th></tr>
 <tr><td>Sem documento</td><td>Não há nota, recibo ou fatura nesse título. Anexe no SIENGE e baixe de novo.</td></tr>
 <tr><td>Conferir</td><td>O programa não conseguiu identificar o documento ou uma página dele. Ela está no PDF: olhe e decida.</td></tr>
-<tr><td>Falha no download</td><td>O SIENGE não entregou o arquivo. Clique em <b>Baixar e juntar</b> outra vez; só o que faltou é repetido.</td></tr></table></section>
+<tr><td>Falha no download</td><td>O SIENGE não entregou o arquivo. Clique em <b>Baixar e conferir</b> outra vez; só o que faltou é repetido.</td></tr></table></section>
 
 <section id="duvidas"><h1>Dúvidas comuns</h1>
 <table><tr><th>O que aconteceu</th><th>O que fazer</th></tr>
@@ -132,7 +134,7 @@ td:first-child { font-weight: 600; width: 34%; } .larga td:first-child { width: 
 <table><tr><th>Pasta</th><th>Conteúdo</th></tr>
 <tr><td><code>COMPROVANTES_SEPARADOS</code></td><td>Um PDF para cada pagamento, por data</td></tr>
 <tr><td><code>RELATORIO_CONTAS_PAGAS</code></td><td>Relatórios usados para encontrar os títulos</td></tr>
-<tr><td><code>NOTAS_E_RECIBOS</code></td><td>Uma pasta por período, com o PDF único e os anexos separados</td></tr></table>
+<tr><td><code>NOTAS_E_RECIBOS</code></td><td>Uma pasta por período, com os PDFs gerados e os anexos separados</td></tr></table>
 <h2>Ao pedir ajuda</h2>
 <p>Clique em <b>Detalhes</b>, copie o texto e envie junto com a mensagem de erro. Informe também a versão, que aparece no canto inferior esquerdo. <b>Nunca envie a sua senha.</b></p></section>
 </body></html>

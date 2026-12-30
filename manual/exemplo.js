@@ -29,8 +29,13 @@
       pendentes: [{ titulo: '80107', nome: 'FERRAGENS UNIAO', motivo: 'título não encontrado' }], estado: estado(0) }), { ok: true }),
     baixar_notas: async () => ({ ok: true }),
   } };
-  window.__notas = () => fim({ modulo: 'notas', acao: 'notas', pdf: '', pasta: '', paginas: 31, retiradas: 24,
+  const pdfs = {};
+  const notas = acao => fim({ modulo: 'notas', acao, pdfs, pasta: '', retiradas: 24,
     contagem: { OK: 25, CONFERIR: 1, 'SEM DOCUMENTO': 1 }, pendentes: [
       { titulo: '80212', documento: 'FAT 3410', credor: 'Locadora Horizonte Ltda', valor: 'R$ 1.600,00', situacao: 'SEM DOCUMENTO', detalhe: 'nenhum anexo no SIENGE' },
       { titulo: '80220', documento: 'NF 574', credor: 'Cimentos Aurora Ltda', valor: 'R$ 4.300,00', situacao: 'CONFERIR', detalhe: 'confira se a página 2 é da nota ou de um boleto' }] });
+  window.__notas = () => notas('notas');
+  window.pywebview.api.gerar_notas = async f => {
+    pdfs[f] = { caminho: '', paginas: f === 'completo' ? 31 : 30 }; notas('gerar'); return { ok: true };
+  };
 })();
