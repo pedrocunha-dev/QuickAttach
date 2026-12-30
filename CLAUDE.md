@@ -86,7 +86,7 @@ Publishing creates a **public** GitHub Release — only do it when the user asks
    - Permanent link, always the newest release: `https://github.com/pedrocunha-dev/QuickAttach/releases/latest/download/AnexaFacil-Setup.exe` (the old link ending in `QuickAttach-Setup.exe` stops working once 1.4.0 is out)
 7. Remind the user: the installer is not code-signed, so Windows SmartScreen may warn ("More info" -> "Run anyway"). Installing over an older version keeps the client's data and credentials (`%USERPROFILE%\QuickAttach` is renamed to `AnexaFacil` on first start).
 
-Published: v1.1.0 (2026-12-26, SIENGE "Título" field fix + Windows app), v1.2.0 (2026-12-26, title combinations, federal retentions, review dialog, modality selection), v1.2.1 (2026-12-28, frozen page at the FIN menu, repeated título in the review dialog), v1.3.0 (2026-12-28, Folha de Pagamento, municipal retentions, upload retries and final summary, no more wrong first report), v1.4.0 (2026-12-29, renamed to Anexa Fácil, new interface, Notas e Recibos module, Caixa receipts, automatic type identification, client manual), v1.4.1 (2026-12-30, attach step failed on Windows when a credor name had "Í" or "Á"; no new manual).
+Published: v1.1.0 (2026-12-26, SIENGE "Título" field fix + Windows app), v1.2.0 (2026-12-26, title combinations, federal retentions, review dialog, modality selection), v1.2.1 (2026-12-28, frozen page at the FIN menu, repeated título in the review dialog), v1.3.0 (2026-12-28, Folha de Pagamento, municipal retentions, upload retries and final summary, no more wrong first report), v1.4.0 (2026-12-29, renamed to Anexa Fácil, new interface, Notas e Recibos module, Caixa receipts, automatic type identification, client manual), v1.4.1 (2026-12-30, attach step failed on Windows when a credor name had "Í" or "Á"; no new manual), v1.5.0 (2026-12-30, bank code in the receipt file name, automatic e-mail at login, choice of PDF format in the notas module, new manual).
 
 ## Running
 
@@ -284,7 +284,7 @@ JSON output:
 
 ## Melhorias pendentes
 
-**In `master`, not released yet (after v1.4.1):** bank code in the file name, both banks attached, automatic e-mail at login, choice of PDF format in the notas module (new client manual needed; checked on a real downloaded week, without SIENGE). The e-mail step was tested on the real login page with submission blocked; the full login and the upload were not.
+**Released in v1.5.0:** bank code in the file name, both banks attached, automatic e-mail at login, choice of PDF format in the notas module (checked on a real downloaded week, without SIENGE). The e-mail step was tested on the real login page with submission blocked; the full login and the upload were not.
 
 **Released in v1.4.0:** new name and data folder, new interface, Notas e Recibos module, Caixa receipts, automatic type identification with a single file list, results restricted to the current upload, saved approvals, and the credor check in the exact-value pass. One real sample of each Caixa layout (PIX, boleto, DARF) parsed and matched to the right título on the real SIENGE (read-only); upload of Caixa receipts not tested.
 
