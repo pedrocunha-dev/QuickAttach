@@ -611,7 +611,7 @@ def main():
     COMPROVANTES_DIR = BASE_DIR / 'COMPROVANTES_SEPARADOS' / f'COMPROVANTES_SEP_{DATA_PASTA}'
 
     login, senha = read_credentials()
-    data = json.loads(JSON_FILE.read_text())
+    data = json.loads(JSON_FILE.read_text(encoding='utf-8'))
     pairs = data['pairs']
     print(f'  {len(pairs)} pares a processar.')
 

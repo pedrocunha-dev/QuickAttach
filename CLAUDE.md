@@ -446,4 +446,6 @@ After "Visualizar", a new tab opens `please_wait_frame.jsp?url=/sienge/viewRepor
 
 ### Windows encoding
 
+Always pass `encoding='utf-8'` to `read_text`, `write_text` and `open`: the installed app ignores `PYTHONUTF8`, so the default there is cp1252 and any `Í` or `Á` in a credor name breaks the read (happened in `sienge_anexar.py` up to v1.4.0).
+
 Avoid non-ASCII characters in `print()` statements. The Windows console uses cp1252 by default, which cannot encode characters like `→`. Use ASCII alternatives (e.g. `->`) in all user-facing output. The api.py subprocess launcher sets `PYTHONUTF8=1` and `PYTHONIOENCODING=utf-8`, but scripts run directly from the terminal do not have this guarantee.
