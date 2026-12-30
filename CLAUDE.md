@@ -79,6 +79,7 @@ Publishing creates a **public** GitHub Release — only do it when the user asks
    ```bash
    python3 manual/gerar.py && gh release upload vX.Y.Z dist/Manual-Anexa-Facil.pdf
    ```
+   The documentation for programmers is separate: `python3 manual/gerar_tecnica.py` writes `dist/Documentacao-Tecnica-Anexa-Facil.pdf` from `manual/tecnica.html`. Update that file when the architecture, libraries or rules change.
 6. Give the user the links to send to the client:
    - Release page: `https://github.com/pedrocunha-dev/QuickAttach/releases/tag/vX.Y.Z`
    - Direct download of this version: `https://github.com/pedrocunha-dev/QuickAttach/releases/download/vX.Y.Z/AnexaFacil-Setup.exe`

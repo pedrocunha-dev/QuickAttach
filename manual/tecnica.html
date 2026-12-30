@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Anexa Fácil: documentação técnica</title>
+<style>
+@page { size: A4; margin: 17mm 17mm 19mm; }
+@page capa { margin: 0; }
+:root { --marinho: #14305c; --ambar: #f2b632; --suave: #566178; --linha: #d5dbe6; --fundo: #eef1f6; }
+* { box-sizing: border-box; }
+body { margin: 0; color: #1c2536; font: 9.9pt/1.42 "Segoe UI", "Noto Sans", sans-serif; -webkit-print-color-adjust: exact; }
+h1 { font-size: 20pt; line-height: 1.2; color: var(--marinho); margin: 0 0 4mm; break-after: avoid; }
+h2 { font-size: 12.5pt; color: var(--marinho); margin: 4.4mm 0 1.5mm; break-after: avoid; }
+p { margin: 0 0 2.6mm; } ul, ol { margin: 0 0 3mm; padding-left: 6mm; } li { margin-bottom: 1.1mm; }
+section { break-before: page; } section.segue { break-before: auto; margin-top: 11mm; }
+.capa { page: capa; break-before: auto; height: 296mm; background: var(--marinho); color: #fff; padding: 82mm 24mm 24mm; display: flex; flex-direction: column; }
+.capa img { width: 26mm; margin-bottom: 9mm; } .capa h1 { color: #fff; font-size: 38pt; margin: 0 0 3mm; }
+.capa p { font-size: 15pt; color: #d6e0f2; max-width: 130mm; } .capa small { margin-top: auto; color: #a9b9d6; font-size: 10.5pt; }
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 9.3pt; line-height: 1.4; } tr { break-inside: avoid; }
+thead { display: table-header-group; }
+th { text-align: left; background: var(--fundo); } th, td { padding: 1.25mm 2.4mm; border: 1px solid var(--linha); vertical-align: top; }
+td:first-child { font-weight: 600; width: 27%; } td:first-child code { font-weight: 600; }
+code { font: 8.9pt Consolas, "DejaVu Sans Mono", monospace; overflow-wrap: anywhere; }
+pre { font: 8pt/1.42 Consolas, "DejaVu Sans Mono", monospace; background: var(--fundo); border: 1px solid var(--linha); border-radius: 2mm; padding: 3mm 4mm; margin: 2mm 0 4mm; white-space: pre-wrap; break-inside: avoid; }
+.nota { background: #fff6df; border: 1px solid var(--ambar); border-radius: 2mm; padding: 2.6mm 4mm; margin: 3mm 0; break-inside: avoid; }
+.sumario td { border-width: 0 0 1px; font-size: 10.5pt; } .sumario td:first-child { width: 90%; font-weight: 400; } .sumario td:last-child { text-align: right; }
+figure { margin: 3mm 0 4mm; break-inside: avoid; } figure img { width: 100%; border: 1px solid var(--linha); border-radius: 2mm; display: block; }
+figcaption { font-size: 9pt; color: var(--suave); margin-top: 1.5mm; }
+svg { width: 100%; display: block; margin: 2mm 0 4mm; break-inside: avoid; } svg text { font-family: "Segoe UI", "Noto Sans", sans-serif; }
+</style></head><body>
+<div class="capa"><img src="../interface/icone.png" alt=""><h1>Anexa Fácil</h1>
+<p>Documentação técnica: tecnologias, arquitetura e funcionamento interno</p><small>Versão {{versao}}. Para programadores que vão manter ou estender o programa.</small></div>
+
+<section><h1>Sumário</h1>
+<table class="sumario">
+<tr><td>Visão geral</td><td>{{p-visao}}</td></tr>
+<tr><td>Linguagens e bibliotecas</td><td>{{p-tecnologias}}</td></tr>
+<tr><td>Arquitetura</td><td>{{p-arquitetura}}</td></tr>
+<tr><td>Organização do código</td><td>{{p-codigo}}</td></tr>
+<tr><td>Interface e comunicação</td><td>{{p-interface}}</td></tr>
+<tr><td>Módulo Anexar comprovantes</td><td>{{p-comprovantes}}</td></tr>
+<tr><td>Associação de comprovantes e títulos</td><td>{{p-associacao}}</td></tr>
+<tr><td>Módulo Notas e recibos</td><td>{{p-notas}}</td></tr>
+<tr><td>Automação do SIENGE</td><td>{{p-sienge}}</td></tr>
+<tr><td>Dados em disco e segurança</td><td>{{p-dados}}</td></tr>
+<tr><td>Ambiente, build e publicação</td><td>{{p-build}}</td></tr>
+<tr><td>Manutenção</td><td>{{p-manutencao}}</td></tr>
+</table>
+<h2>Termos usados</h2>
+<table>
+<tr><td>SIENGE</td><td>ERP web da construção civil. O programa o opera pela interface, como uma pessoa faria.</td></tr>
+<tr><td>Título / lançamento</td><td>Conta a pagar no SIENGE, identificada por número. Pode ter várias parcelas (<code>80101/1</code>).</td></tr>
+<tr><td>Credor</td><td>Fornecedor ou órgão a quem o título é devido.</td></tr>
+<tr><td>Comprovante</td><td>Página de PDF do banco que prova um pagamento (PIX, boleto, DARF) ou o extrato da folha.</td></tr>
+<tr><td>Lote</td><td>Comprovantes de uma única data de pagamento.</td></tr>
+<tr><td>Envio</td><td>Arquivos separados de uma vez. Um lote pode ter vários envios.</td></tr>
+</table></section>
+
+<section id="visao"><h1>Visão geral</h1>
+<p>O Anexa Fácil é um programa de desktop (Windows e Linux) que automatiza duas rotinas do setor financeiro em torno do SIENGE:</p>
+<table><thead><tr><th>Módulo</th><th>O que faz</th><th>Efeito no SIENGE</th></tr></thead>
+<tr><td>Anexar comprovantes</td><td>Divide os PDFs do banco em um arquivo por pagamento, emite o relatório Contas Pagas, descobre a que título cada comprovante pertence e o anexa.</td><td>Grava anexos</td></tr>
+<tr><td>Baixar notas e recibos</td><td>Lê o relatório Contas a Pagar de um período, baixa os anexos dos títulos e junta notas, recibos e faturas em um só PDF.</td><td>Somente leitura</td></tr></table>
+<p>Não há servidor nem banco de dados. Tudo roda no computador do usuário, o estado fica em arquivos JSON e o acesso ao SIENGE é feito por um navegador controlado pelo programa.</p>
+<h2>Decisões que explicam o resto do código</h2>
+<ul>
+<li><b>Automação de navegador em vez de API.</b> Todo o acesso passa pelas telas do SIENGE. Por isso boa parte do código trata de esperas, iframes e novas tentativas.</li>
+<li><b>Cada etapa é um script independente.</b> A interface só monta comandos e lê a saída. Qualquer etapa pode ser executada e depurada no terminal.</li>
+<li><b>Na dúvida, perguntar.</b> Um comprovante só é associado sem confirmação quando há critério seguro. Coincidências de valor viram sugestões.</li>
+<li><b>Repetir não pode causar dano.</b> Antes de anexar, o programa verifica se o arquivo já está no título. Downloads continuam de onde pararam.</li>
+<li><b>Falhar com aviso é melhor que seguir errado.</b> Relatórios com data, empresa ou soma divergente interrompem a rotina.</li></ul>
+<figure><img src="{{img}}/c2.png" alt="Tela de conferência das associações" style="width:70%"><figcaption>Tela de conferência, em que o usuário decide os casos duvidosos (dados fictícios).</figcaption></figure></section>
+
+<section id="tecnologias"><h1>Linguagens e bibliotecas</h1>
+<table><thead><tr><th>Linguagem</th><th>Onde é usada</th></tr></thead>
+<tr><td>Python</td><td>Toda a lógica: leitura de PDF, associação, automação e ponte com a tela. O build oficial usa Python 3.12; o código exige 3.9 ou mais novo (<code>str.removesuffix</code>).</td></tr>
+<tr><td>HTML, CSS e JavaScript</td><td>Interface, sem framework, sem npm e sem etapa de compilação. Também há trechos curtos de JavaScript executados dentro das páginas do SIENGE.</td></tr>
+<tr><td>Bash e Batch</td><td><code>instalar.sh</code> e <code>instalar.bat</code>, para instalar a partir do código-fonte.</td></tr>
+<tr><td>PowerShell e YAML</td><td>Workflow do GitHub Actions que gera e testa o instalador.</td></tr>
+<tr><td>Inno Setup (Pascal)</td><td><code>installer/AnexaFacil.iss</code>, o instalador do Windows.</td></tr></table>
+<h2>Bibliotecas Python</h2>
+<table><thead><tr><th>Biblioteca</th><th>Versão</th><th>Papel</th></tr></thead>
+<tr><td>Playwright</td><td>livre</td><td>Controla o navegador nas etapas do SIENGE (API síncrona). Também imprime este documento.</td></tr>
+<tr><td>PyMuPDF (<code>fitz</code>)</td><td>1.27.2.2</td><td>Extrai texto dos comprovantes, divide e junta PDFs, cria a página de resumo, os links e os marcadores.</td></tr>
+<tr><td>pdfplumber</td><td>livre</td><td>Extrai as tabelas dos relatórios do SIENGE.</td></tr>
+<tr><td>zxing-cpp</td><td>3.2.3</td><td>Lê códigos de barras e QR Codes para classificar documentos digitalizados.</td></tr>
+<tr><td>Pillow</td><td>livre</td><td>Entrega ao zxing-cpp a imagem da página.</td></tr>
+<tr><td>requests</td><td>livre</td><td>Baixa o PDF dos relatórios com os cookies da sessão do navegador.</td></tr>
+<tr><td>pywebview</td><td>6.2.1</td><td>Janela que mostra o HTML local e expõe a classe Python ao JavaScript.</td></tr>
+<tr><td>PyQt6, PyQt6-WebEngine, qtpy</td><td>livre</td><td>Motor da janela no Linux. No Windows é usado o WebView2, da Microsoft.</td></tr>
+<tr><td>PyInstaller</td><td>livre</td><td>Só no build: gera o <code>AnexaFacil.exe</code>.</td></tr></table>
+<p>"Livre" indica que a instalação usa a versão mais recente. As fixadas são as testadas; no PyMuPDF, versões mais novas marcam <code>import fitz</code> como obsoleto. Não existe <code>requirements.txt</code>: a lista se repete em <code>instalar.sh</code>, <code>instalar.bat</code> e no workflow, e uma mudança precisa ser feita nos três.</p>
+<h2>Por que duas bibliotecas de PDF</h2>
+<p>O PyMuPDF é usado para texto corrido e manipulação de páginas. O pdfplumber reconstrói tabelas a partir das linhas do desenho, o que os relatórios do SIENGE exigem.</p></section>
+
+<section id="arquitetura"><h1>Arquitetura</h1>
+<svg viewBox="0 0 700 405" role="img" aria-label="A interface chama api.py, que abre um subprocesso por etapa; ele usa a pasta de dados e controla o navegador ligado ao SIENGE">
+<defs><marker id="s" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="#566178"/></marker></defs>
+<rect x="8" y="8" width="684" height="128" rx="10" fill="#eef1f6" stroke="#d5dbe6"/>
+<text x="24" y="31" font-size="12.5" font-weight="700" fill="#566178">Processo principal (app.py)</text>
+<g fill="#14305c"><rect x="24" y="44" width="230" height="76" rx="8"/><rect x="446" y="44" width="230" height="76" rx="8"/></g>
+<g fill="#fff" stroke="#14305c" stroke-width="1.4"><rect x="446" y="206" width="230" height="70" rx="8"/><rect x="24" y="206" width="230" height="70" rx="8"/><rect x="446" y="330" width="230" height="64" rx="8"/></g>
+<rect x="24" y="330" width="230" height="64" rx="8" fill="#fff6df" stroke="#d99a10" stroke-width="1.4"/>
+<g fill="none" stroke="#566178" stroke-width="1.6">
+<path d="M256 68H443" marker-end="url(#s)"/><path d="M444 100H257" marker-end="url(#s)"/>
+<path d="M520 121V203" marker-end="url(#s)"/><path d="M600 205V123" marker-end="url(#s)"/>
+<path d="M257 241H443" marker-start="url(#s)" marker-end="url(#s)"/>
+<path d="M561 277V327" marker-end="url(#s)"/><path d="M257 362H443" marker-start="url(#s)" marker-end="url(#s)"/></g>
+<g text-anchor="middle"><g fill="#fff"><text x="139" y="78" font-size="15" font-weight="700">Interface</text><text x="139" y="99" font-size="12">HTML, CSS e JavaScript</text>
+<text x="561" y="78" font-size="15" font-weight="700">api.py</text><text x="561" y="99" font-size="12">classe Api, estado e regras da tela</text></g>
+<g font-size="15" font-weight="700" fill="#14305c"><text x="561" y="237">Subprocesso da etapa</text><text x="139" y="237">Pasta de dados</text><text x="561" y="358">Navegador</text><text x="139" y="358">SIENGE</text></g>
+<g font-size="12" fill="#566178"><text x="561" y="258">um script Python por vez</text><text x="139" y="258">~/AnexaFacil</text><text x="561" y="379">Chromium, Edge ou Chrome</text><text x="139" y="379">sistema externo</text>
+<text x="350" y="60">chama api.separar(…)</text><text x="350" y="117">resposta e eventos()</text><text x="350" y="233">JSON e PDF</text><text x="350" y="354">HTTPS</text></g></g>
+<g font-size="12" fill="#566178"><text x="512" y="167" text-anchor="end">argumentos</text><text x="608" y="167">saída padrão</text><text x="569" y="307">Playwright</text></g>
+</svg>
+<h2>Camadas</h2>
+<ol>
+<li><b>Janela</b> (<code>app.py</code>): cria a janela do pywebview, migra a pasta de dados antiga e impede o fechamento durante uma rotina.</li>
+<li><b>Interface</b> (<code>interface/</code>): desenha as telas e chama a API. Não contém regra de negócio.</li>
+<li><b>Ponte</b> (<code>api.py</code>): valida os pedidos, guarda o estado, executa as etapas e transforma a saída delas em dados para a tela. Só importa o pywebview para o diálogo de arquivos, o que permite testá-la sem janela.</li>
+<li><b>Etapas</b>: scripts com <code>main()</code> e <code>argparse</code>, que leem e gravam arquivos na pasta de dados.</li></ol>
+<h2>Por que subprocessos</h2>
+<ul><li>A tela continua respondendo enquanto o navegador trabalha.</li>
+<li>O botão <b>Parar</b> encerra o processo da etapa e, com ele, o navegador (<code>taskkill /T</code> no Windows, <code>terminate()</code> no Linux).</li>
+<li>Um erro em uma etapa não derruba a janela.</li></ul>
+<p>Só uma rotina roda por vez. No código-fonte, o comando é <code>python etapa.py …</code>. No programa instalado não há Python, então o próprio executável é chamado de novo: <code>AnexaFacil.exe --run etapa …</code>. A função <code>script_cmd()</code> escolhe entre os dois.</p></section>
+
+<section id="codigo"><h1>Organização do código</h1>
+<table><thead><tr><th>Arquivo</th><th>Responsabilidade</th></tr></thead>
+<tr><td><code>app.py</code></td><td>Ponto de entrada, janela e modos <code>--run</code> e <code>--selftest</code>. A lista <code>SCRIPTS</code> define as etapas executáveis.</td></tr>
+<tr><td><code>api.py</code></td><td>Classe <code>Api</code>, versão (<code>APP_VERSION</code>), execução de subprocessos e gravação das escolhas do usuário.</td></tr>
+<tr><td><code>config.py</code></td><td>Nome do programa e pasta de dados. É o único lugar que conhece esse caminho.</td></tr>
+<tr><td><code>interface/</code></td><td><code>index.html</code>, <code>app.css</code>, <code>app.js</code> e ícone.</td></tr>
+<tr><td><code>navegador.py</code></td><td>Abre o navegador e bloqueia widgets de terceiros do SIENGE.</td></tr>
+<tr><td><code>sienge_comum.py</code></td><td>Endereço do SIENGE, credenciais, login, iframe próprio e download de relatório.</td></tr>
+<tr><td><code>split_comprovantes.py</code></td><td>Identifica o tipo de cada página, extrai valor e nome, divide os PDFs.</td></tr>
+<tr><td><code>sienge_relatorio.py</code></td><td>Emite e salva o relatório Contas Pagas.</td></tr>
+<tr><td><code>extrair_lancamentos.py</code></td><td>Lê o relatório e associa comprovantes a títulos.</td></tr>
+<tr><td><code>sienge_anexar.py</code></td><td>Anexa os comprovantes no SIENGE e confirma o resultado.</td></tr>
+<tr><td><code>notas_relatorio.py</code></td><td>Emite o relatório Contas a Pagar por vencimento.</td></tr>
+<tr><td><code>notas_titulos.py</code></td><td>Lê esse relatório e confere a soma com o total.</td></tr>
+<tr><td><code>notas_baixar.py</code></td><td>Coordena o módulo de notas: relatório, login, download e montagem.</td></tr>
+<tr><td><code>notas_consolidar.py</code></td><td>Classifica os anexos e monta o PDF único.</td></tr>
+<tr><td><code>installer/</code>, <code>.github/</code></td><td>Instalador e workflow de build.</td></tr>
+<tr><td><code>manual/</code></td><td>Fontes do manual do cliente e deste documento, com dados fictícios para as telas.</td></tr>
+<tr><td><code>CLAUDE.md</code></td><td>Notas detalhadas de manutenção: seletores, regras e problemas já enfrentados.</td></tr></table>
+<h2>Dependências entre módulos</h2>
+<ul><li>Todos usam <code>config.py</code>, direta ou indiretamente. As etapas do SIENGE usam também <code>navegador.py</code> e <code>sienge_comum.py</code>.</li>
+<li><code>notas_consolidar.py</code> reaproveita <code>identificar_pagina()</code> de <code>split_comprovantes.py</code> para reconhecer comprovantes entre os anexos. É a única ligação de regra entre os dois módulos.</li>
+<li><code>api.py</code> importa funções das etapas só dentro dos métodos que precisam delas, para abrir a janela mais rápido.</li></ul></section>
+
+<section id="interface"><h1>Interface e comunicação</h1>
+<h2>Do JavaScript para o Python</h2>
+<p>O pywebview expõe os métodos públicos de <code>Api</code> como funções assíncronas em <code>pywebview.api</code>. Atributos internos começam com <code>_</code>, senão também seriam expostos. Erros esperados voltam como <code>{erro: "mensagem"}</code>, nunca como exceção.</p>
+<table><thead><tr><th>Grupo</th><th>Métodos</th></tr></thead>
+<tr><td>Gerais</td><td><code>inicio</code>, <code>eventos</code>, <code>cancelar</code>, <code>abrir</code>, <code>salvar_credenciais</code></td></tr>
+<tr><td>Lista de arquivos</td><td><code>adicionar_arquivos</code>, <code>responder_folha</code>, <code>remover_arquivo</code>, <code>recomecar</code></td></tr>
+<tr><td>Comprovantes</td><td><code>separar</code>, <code>emitir</code>, <code>confirmar</code>, <code>anexar</code></td></tr>
+<tr><td>Notas</td><td><code>escolher_relatorio</code>, <code>baixar_notas</code></td></tr></table>
+<h2>Do Python para o JavaScript</h2>
+<p>As rotinas são demoradas, então o método retorna logo e o trabalho segue em uma thread. A tela chama <code>eventos()</code> a cada 250 ms e recebe o que se acumulou. Os tipos de evento são <code>log</code>, <code>progresso</code>, <code>alerta</code>, <code>login_ok</code> e <code>fim</code>.</p>
+<h2>Protocolo de texto das etapas</h2>
+<p>As etapas informam o andamento com <code>print()</code>. Toda linha aparece em "Detalhes", e algumas têm significado para o programa:</p>
+<table><thead><tr><th>Linha</th><th>Efeito</th></tr></thead>
+<tr><td><code>[3/20] …</code></td><td>Atualiza a barra de progresso.</td></tr>
+<tr><td><code>ATENÇÃO: …</code></td><td>Aparece em destaque no rodapé, para pedir uma ação da pessoa.</td></tr>
+<tr><td><code>ERRO: …</code></td><td>Se a etapa falhar, a última linha desse tipo é a mensagem mostrada.</td></tr>
+<tr><td><code>AVISO: …</code></td><td>Ao separar comprovantes, entra na lista de pontos a conferir. Nas demais etapas, fica só em "Detalhes".</td></tr>
+<tr><td><code>PASTA=…</code></td><td>Informa a pasta do período (módulo de notas).</td></tr>
+<tr><td><code>Login OK</code></td><td>Troca o texto de status após o login.</td></tr></table>
+<div class="nota"><b>Cuidado:</b> as frases finais também são lidas com expressões regulares, como <code>Concluído: N</code> em <code>separar()</code> e <code>Confirmados=…</code> e <code>Motivo:</code> em <code>anexar()</code>. Mudar esses textos nas etapas exige mudar <code>api.py</code>.</div>
+<h2>Estado da tela de comprovantes</h2>
+<p><code>_etapa</code> vale 0 (separar), 1 (encontrar títulos) ou 2 (conferir e anexar) e volta a 0 no fim. A lista de arquivos só pode ser editada no estado 0. Se algo ficar pendente, ela é mantida para nova tentativa.</p>
+<h2>Regras de segurança da tela</h2>
+<ul><li>Nomes de arquivos e textos do SIENGE entram por <code>textContent</code>, nunca como HTML.</li>
+<li>Nada é carregado da internet pela interface.</li>
+<li><code>abrir()</code> só aceita caminhos dentro da pasta de dados.</li>
+<li>Datas são digitadas em campos de texto, porque <code>&lt;input type="date"&gt;</code> segue o idioma do sistema e poderia inverter dia e mês.</li></ul></section>
+
+<section id="comprovantes" class="segue"><h1>Módulo Anexar comprovantes</h1>
+<table><thead><tr><th>Etapa</th><th>Entrada</th><th>Saída</th></tr></thead>
+<tr><td>1. <code>split_comprovantes</code></td><td>PDFs escolhidos na tela</td><td>Um PDF por pagamento, <code>MODALIDADES.json</code>, <code>DETALHES.json</code>, <code>ENVIO_ATUAL.json</code></td></tr>
+<tr><td>2. <code>sienge_relatorio</code></td><td>Data e empresa</td><td><code>RELATORIO_CONTAS_PAGAS_{data}.pdf</code></td></tr>
+<tr><td>3. <code>extrair_lancamentos</code></td><td>Saídas das etapas 1 e 2</td><td><code>LANCAMENTOS_MATCHED_{data}.json</code></td></tr>
+<tr><td>4. Conferência na tela</td><td>Sugestões do JSON</td><td>O mesmo JSON, atualizado, e <code>CONFIRMADOS_{data}.json</code></td></tr>
+<tr><td>5. <code>sienge_anexar</code></td><td>Pares do JSON</td><td>Anexos no SIENGE e resumo final</td></tr></table>
+<h2>Identificação das páginas</h2>
+<p><code>identificar_pagina()</code> decide o tipo pelo conteúdo de cada página, então um PDF pode misturar bancos e tipos. São reconhecidos PIX e boleto do Santander; PIX, boleto, DARF e arrecadação da Caixa; e o extrato da folha de pagamento. Uma página desconhecida é ignorada com aviso, nunca interpretada por aproximação.</p>
+<h2>Nomes dos arquivos</h2>
+<pre>COMPROVANTE-{DDMMAAAA}-{VALOR}-{NOME}.pdf
+COMPROVANTE-05012027-1608,85-CASA_DO_CONSTRUTOR.pdf
+COMPROVANTE-05012027-250,00-JOSE_DA_SILVA_1DE2.pdf      (mesmo valor e nome)</pre>
+<p>O nome é também a fonte de dados da etapa 3, que lê dele o valor e o favorecido. Cada pagamento tem ainda um <code>id</code> (hash do código da operação ou do texto da página), que evita duplicar um comprovante reenviado.</p>
+<h2>Folha de pagamento</h2>
+<p>O PDF da folha não é dividido, pois um único título cobre todos os funcionários. Como ele costuma vir sem texto legível, o valor total é procurado no nome do arquivo e no texto e, se não aparecer, perguntado ao usuário.</p>
+<h2>Anexação</h2>
+<p><code>process_batch()</code> percorre os pares e repete só os não confirmados, em até três passagens. Para cada par: pesquisa o título, clica em Editar, abre a aba Anexos, espera a grade carregar, adiciona o arquivo, salva e procura o nome dele na grade.</p>
+<table><thead><tr><th>Resultado</th><th>Significado</th><th>Próxima passagem</th></tr></thead>
+<tr><td>OK</td><td>O arquivo aparece na grade (ou já estava lá).</td><td>Não repete.</td></tr>
+<tr><td>INCERTO</td><td>Foi salvo, mas não apareceu na grade.</td><td>Confere antes de reenviar. Para no segundo INCERTO, para não acumular cópias.</td></tr>
+<tr><td>FALHA</td><td>A anexação não foi concluída.</td><td>Tenta de novo.</td></tr></table>
+<p>A espera pela grade vem <b>antes</b> da verificação de duplicidade: consultar uma grade ainda vazia faria o anexo sair duplicado.</p></section>
+
+<section id="associacao" class="segue"><h1>Associação de comprovantes e títulos</h1>
+<p>É a parte com mais regras de negócio, em <code>extrair_lancamentos.py</code>. A chave principal é o <b>valor líquido</b>, comparado com o do relatório. Como valores iguais são comuns, o nome do favorecido também precisa combinar com o credor. As somas são feitas em centavos inteiros, sem erro de arredondamento.</p>
+<h2>Ordem das tentativas</h2>
+<ol>
+<li><b>Já confirmados</b> (<code>carregar_confirmados</code>): aprovações de envios anteriores saem da disputa.</li>
+<li><b>Valor exato</b> (<code>match</code>): mesmo valor e credor compatível.</li>
+<li><b>Combinações</b> (<code>match_combinations</code>): um comprovante que paga dois ou mais títulos.</li>
+<li><b>Só o valor</b> (<code>sugerir_por_valor</code>): mesmo valor, mas credor com outro nome. Sempre sugestão.</li>
+<li><b>Fora da data</b> (<code>match_fora_da_data</code>): comprovante pago em data diferente da do lote. Sempre sugestão.</li>
+<li><b>Folha</b> (<code>match_folha</code>): automática se o total for igual ao de um único título de folha. Folha somada a PIX para pessoas físicas é sempre sugestão.</li></ol>
+<h2>Credor compatível</h2>
+<p><code>_mesmo_favorecido()</code> compara os nomes sem acentos e sem palavras genéricas (LTDA, COMÉRCIO, SERVIÇOS…). Basta uma palavra significativa em comum ou as mesmas iniciais. Há exceções para órgãos públicos: retenções federais podem estar em título de qualquer credor, pagamentos à prefeitura correspondem ao credor municipal e pagamentos à Caixa, ao FGTS.</p>
+<h2>Vários títulos com o mesmo valor</h2>
+<ul><li>Mesma quantidade de comprovantes e títulos: pareados na ordem do relatório.</li>
+<li>Um comprovante e vários títulos: vence o nome mais parecido (índice de Jaccard sobre as palavras). Se houver empate, é anexado a todos.</li></ul>
+<h2>Busca de combinações</h2>
+<p><code>_find_combinations()</code> procura subconjuntos de títulos cuja soma seja exatamente o valor pago. É uma busca em profundidade com poda: os valores são ordenados do maior para o menor, e um ramo é abandonado quando nem a soma de tudo o que resta alcança o alvo. O custo é exponencial no pior caso, daí os limites <code>MAX_SOLUCOES</code> (10) e <code>MAX_PASSOS_BUSCA</code> (5 milhões).</p>
+<p>A combinação só é aceita sem perguntar se todas estas condições valerem: é a única encontrada, a busca foi completa, os títulos são do mesmo credor, não é retenção federal nem municipal e nenhum título é disputado por outro comprovante.</p>
+<h2>Formato do resultado</h2>
+<pre>{
+  "escopo": "ENVIO",
+  "pairs": [{"comprovante": "COMPROVANTE-….pdf", "lancamento": "80101"}],
+  "sugestoes": [{
+    "comprovante": "COMPROVANTE-….pdf", "valor": 1250.0, "motivo": "2 combinações possíveis",
+    "opcoes": [[{"lancamento": "80101", "credor": "…", "liquido": 800.0}, …], …],
+    "extras": [[], …]
+  }],
+  "unmatched_comprovantes": [],
+  "unmatched_lancamentos": []
+}</pre>
+<p><code>extras</code> acompanha <code>opcoes</code> posição a posição e traz os PIX que completam a folha. A associação usa sempre <b>todo o lote</b>, mas o resultado mostra só o envio atual (<code>--somente-envio</code>), para que títulos pagos em outro envio não sejam oferecidos de novo.</p></section>
+
+<section id="notas"><h1>Módulo Notas e recibos</h1>
+<ol>
+<li><b>Relatório.</b> <code>notas_relatorio.py</code> emite o Contas a Pagar do período, ou o usuário fornece um PDF já emitido.</li>
+<li><b>Leitura.</b> <code>notas_titulos.py</code> extrai os títulos e compara a soma com o "Total da empresa". Se divergir, nada é baixado: um título perdido na leitura passaria despercebido.</li>
+<li><b>Download.</b> <code>notas_baixar.py</code> abre a lista de anexos de cada título, confere a quantidade informada pelo SIENGE e baixa os arquivos. São até três passagens, com retomada pelo <code>DOWNLOADS.json</code>.</li>
+<li><b>Classificação e montagem.</b> <code>notas_consolidar.py</code> decide o que entra e gera o PDF na ordem do relatório.</li></ol>
+<p>Emissão e download usam o mesmo login, porque o SIENGE pode pedir um código por e-mail a cada acesso. Títulos sem anexo são sempre consultados de novo, pois a nota pode ter sido incluída depois.</p>
+<h2>Classificação dos anexos</h2>
+<p>Muitas notas são digitalizações sem texto. Cada página passa pelo primeiro critério aplicável, e o nome do arquivo ajuda quando o conteúdo não resolve:</p>
+<table><thead><tr><th>Critério</th><th>Como decide</th></tr></thead>
+<tr><td>Texto da página</td><td>Expressões regulares para DANFE, NFS-e, fatura, boleto, comprovante, medição e recibo. A ordem importa: uma DANFE pode citar boleto, mas o contrário não ocorre.</td></tr>
+<tr><td>Código de barras</td><td>Usado em página sem texto. Code 128 com 44 dígitos é DANFE; QR Code com "nfse" é nota de serviço; ITF com 44 dígitos que não começa com 8 é boleto.</td></tr>
+<tr><td>Nome do arquivo</td><td>Palavras como NF, BOLETO e RECIBO.</td></tr></table>
+<p>Boletos e comprovantes ficam de fora, inclusive quando são páginas de um PDF que também contém a nota. O que não foi identificado <b>entra</b> no PDF e é marcado para conferência.</p>
+<h2>PDF gerado</h2>
+<ul><li>Começa com um resumo, com links para cada documento, e tem marcadores por título.</li>
+<li>Imagens acima de 200 dpi são reduzidas, para o arquivo caber em um e-mail. Os originais ficam em <code>ANEXOS/</code>.</li>
+<li><code>RESUMO.json</code> guarda a situação de cada título, usada na tela de resultado.</li></ul>
+<div class="nota"><b>Regra do módulo:</b> ele é somente leitura. Nenhum código aqui deve clicar em Adicionar ou Salvar no SIENGE.</div></section>
+
+<section id="sienge"><h1>Automação do SIENGE</h1>
+<p>O SIENGE mistura duas gerações de tela, e cada uma exige uma técnica:</p>
+<table><thead><tr><th>Parte</th><th>Tecnologia</th><th>Como o programa a acessa</th></tr></thead>
+<tr><td>Menu e consulta de títulos</td><td>SPA em React/MUI</td><td>Diretamente na página (<code>page</code>)</td></tr>
+<tr><td>Relatórios, cadastro e anexos</td><td>JSP clássico</td><td>Dentro do iframe <code>iFramePage</code></td></tr>
+<tr><td>Janelas de busca (lupas)</td><td>JSP clássico</td><td>Outro iframe, com <code>spjGenericSearch.do</code> no endereço</td></tr></table>
+<h2>Navegador</h2>
+<p><code>launch_browser()</code> tenta o Chromium do Playwright e depois o Edge e o Chrome instalados. No Windows, normalmente é o Edge, pois o instalador não leva o Chromium. A janela fica visível para que a pessoa possa informar o código de verificação. <code>new_context()</code> bloqueia o chat e os avisos de terceiros do SIENGE, suspeitos de travar a página após o login.</p>
+<h2>Login</h2>
+<p><code>login_sienge()</code> preenche usuário e senha e espera até 10 minutos pela volta ao SIENGE, tempo para o código enviado por e-mail. O SIENGE aceita uma sessão por usuário. Se já houver outra, o programa apenas avisa: quem decide desconectar é a pessoa, pois um colega pode estar usando o acesso.</p>
+<h2>Armadilhas conhecidas</h2>
+<table><thead><tr><th>Situação</th><th>Solução no código</th></tr></thead>
+<tr><td>Campos com máscara recusam <code>fill()</code></td><td>O valor é definido pelo <i>setter</i> nativo em JavaScript, seguido dos eventos <code>input</code>, <code>change</code> e <code>blur</code>.</td></tr>
+<tr><td>Enter no formulário de relatório</td><td>Aciona Visualizar com as datas padrão. Usa-se somente Tab.</td></tr>
+<tr><td>O relatório abre em página de espera</td><td>O endereço real (<code>viewReportSPW</code>) é capturado nas respostas de rede e baixado com <code>requests</code> e os cookies da sessão.</td></tr>
+<tr><td>Dois relatórios na mesma sessão</td><td>O SIENGE pode devolver o anterior. Por isso data, período e empresa são conferidos no PDF.</td></tr>
+<tr><td>Tela clássica aberta fora de iframe</td><td>Redireciona para o login. <code>abrir_moldura()</code> cria um iframe próprio dentro da página do SIENGE.</td></tr>
+<tr><td>Página travada ao abrir o menu</td><td><code>navigate_to_form()</code> tenta de novo em <b>outra aba</b> e devolve a nova <code>page</code>, que deve ser usada dali em diante.</td></tr>
+<tr><td>Procurar o iframe pelo conteúdo</td><td>A página principal é excluída da busca: ela contém os mesmos nomes no JavaScript e daria falso positivo.</td></tr>
+<tr><td>IDs do React, como <code>:r1f:</code></td><td>São inválidos em <code>#id</code>. Usa-se <code>[id="…"]</code>.</td></tr>
+<tr><td>Anexos da medição de contrato</td><td>Chegam depois da página, por DWR. A quantidade é conferida antes de confiar na lista.</td></tr></table></section>
+
+<section id="dados"><h1>Dados em disco e segurança</h1>
+<pre>~/AnexaFacil/                                  (no Windows, %USERPROFILE%\AnexaFacil)
+├── sienge_credentials.json
+├── COMPROVANTES/COMPROVANTES_{AAAAMMDD}/      PDFs do banco (uso pela linha de comando)
+├── COMPROVANTES_SEPARADOS/COMPROVANTES_SEP_{AAAAMMDD}/
+│   ├── COMPROVANTE-….pdf
+│   └── MODALIDADES.json, DETALHES.json, ENVIO_ATUAL.json
+├── RELATORIO_CONTAS_PAGAS/RELATORIO_CONTAS_{AAAAMMDD}/
+│   ├── RELATORIO_CONTAS_PAGAS_{DDMMAAAA}.pdf
+│   └── LANCAMENTOS_MATCHED_{DDMMAAAA}.json, CONFIRMADOS_{DDMMAAAA}.json
+└── NOTAS_E_RECIBOS/NOTAS_{AAAAMMDD}_A_{AAAAMMDD}/
+    ├── RELATORIO_CONTAS_A_PAGAR.pdf
+    ├── TITULOS.json, DOWNLOADS.json, RESUMO.json
+    ├── ANEXOS/{título}/
+    └── NOTAS_E_RECIBOS_{início}_a_{fim}.pdf</pre>
+<p>Datas aparecem como <code>AAAAMMDD</code> em pastas e <code>DDMMAAAA</code> em arquivos.</p>
+<table><thead><tr><th>Arquivo</th><th>Conteúdo</th></tr></thead>
+<tr><td><code>MODALIDADES.json</code></td><td>Tipo de cada comprovante: PIX, BOL ou FOLHA. Acumula entre envios.</td></tr>
+<tr><td><code>DETALHES.json</code></td><td>Banco, tipo, data de pagamento e <code>id</code>. Acumula entre envios.</td></tr>
+<tr><td><code>ENVIO_ATUAL.json</code></td><td>Só os arquivos do último envio.</td></tr>
+<tr><td><code>CONFIRMADOS_….json</code></td><td>Associações aprovadas pelo usuário. Reenviar um comprovante descarta a aprovação dele e a dos que dividem um título com ele.</td></tr>
+<tr><td><code>DOWNLOADS.json</code></td><td>Situação do download de cada título; permite retomar.</td></tr></table>
+<p>Até a versão 1.3.0 o programa se chamava QuickAttach. Ao abrir, <code>config.migrar_dados()</code> renomeia a pasta antiga. Se não conseguir, continua usando-a. O repositório ainda tem o nome antigo.</p>
+<h2>Segurança</h2>
+<ul><li>As credenciais ficam em <b>texto puro</b> no computador do usuário. A tela recebe apenas o login, nunca a senha. Guardá-la no cofre do sistema operacional seria uma melhoria.</li>
+<li>Em uso, o programa só acessa o SIENGE. Comprovantes e notas não são enviados a nenhum outro serviço.</li>
+<li>O repositório é <b>público</b>. PDFs, credenciais e pastas de dados estão no <code>.gitignore</code>, e dados reais de clientes não podem aparecer no código, nos documentos nem nos commits.</li></ul></section>
+
+<section id="build"><h1>Ambiente, build e publicação</h1>
+<h2>Executar a partir do código</h2>
+<pre>git clone https://github.com/pedrocunha-dev/QuickAttach.git
+cd QuickAttach
+bash instalar.sh        # Linux; no Windows, instalar.bat
+python3 app.py</pre>
+<p>Os scripts instalam as dependências, baixam o Chromium do Playwright e criam um atalho. O <code>instalar.bat</code> copia o programa para <code>%USERPROFILE%\AnexaFacil</code>; para desenvolver, execute o <code>app.py</code> da pasta clonada.</p>
+<h2>Executar uma etapa isolada</h2>
+<pre>python3 split_comprovantes.py --arquivos A.pdf --data-lote 05012027 --data-pasta 20270105
+python3 sienge_relatorio.py --data-inicio 05/01/2027 --data-fim 05/01/2027 --data-pasta 20270105
+python3 extrair_lancamentos.py --data-lote 05012027 --data-pasta 20270105
+python3 sienge_anexar.py --data-lote 05012027 --data-pasta 20270105
+python3 notas_baixar.py --data-inicio 05/01/2027 --data-fim 11/01/2027
+python3 notas_consolidar.py --pasta PASTA_DO_PERIODO</pre>
+<div class="nota"><b>Atenção:</b> <code>sienge_anexar.py</code> grava no SIENGE real; não há ambiente de testes configurado. Sem argumentos, as etapas de comprovantes usam datas padrão antigas. Informe-as sempre.</div>
+<h2>Build do Windows</h2>
+<p>O workflow <code>build-windows.yml</code> roda a cada push em <code>master</code>:</p>
+<ol><li>O PyInstaller gera <code>AnexaFacil.exe</code> com a interface e as etapas (<code>--hidden-import</code>).</li>
+<li><code>--selftest</code> confere importações, navegador e carregamento da janela.</li>
+<li>O Inno Setup gera <code>AnexaFacil-Setup.exe</code>, que não exige administrador e instala o WebView2 se faltar.</li>
+<li>Um teste instala a versão 1.3.0, atualiza por cima e confere dados, credenciais e atalhos.</li>
+<li>O instalador fica nos artefatos da execução. Se o push for de uma tag <code>v*</code>, também é criada uma Release pública.</li></ol>
+<h2>Publicar uma versão</h2>
+<ol><li>Alterar a versão em <code>APP_VERSION</code> (<code>api.py</code>) e em <code>AppVersion</code> (<code>AnexaFacil.iss</code>).</li>
+<li>Fazer commit e push, criar a tag <code>vX.Y.Z</code> e enviá-la.</li>
+<li>Aguardar o workflow e anexar à Release o manual do cliente (<code>python3 manual/gerar.py</code>).</li></ol>
+<p>O instalador não tem assinatura digital, por isso o Windows SmartScreen pode exibir um aviso.</p></section>
+
+<section id="manutencao"><h1>Manutenção</h1>
+<h2>Onde mexer</h2>
+<table><thead><tr><th>Objetivo</th><th>Caminho</th></tr></thead>
+<tr><td>Novo banco ou layout de comprovante</td><td><code>split_comprovantes.py</code>: reconhecer em <code>identificar_pagina()</code> e extrair valor e nome em <code>ler_pagina()</code>.</td></tr>
+<tr><td>Nova regra de associação</td><td><code>extrair_lancamentos.py</code>: <code>_mesmo_favorecido()</code> para nomes; <code>match_combinations()</code> para somas. Se restar dúvida, gerar sugestão.</td></tr>
+<tr><td>Outra prefeitura</td><td>Constantes <code>FAVORECIDOS_MUNICIPAIS</code> e <code>CREDOR_MUNICIPAL</code>, hoje específicas de Natal.</td></tr>
+<tr><td>Outro cliente do SIENGE</td><td>O endereço está em <code>SIENGE_URL</code> (<code>sienge_comum.py</code>), mas se repete no login e em <code>sienge_relatorio.py</code> e <code>sienge_anexar.py</code>. O código padrão da empresa (12) também é fixo.</td></tr>
+<tr><td>Novo tipo de documento nas notas</td><td><code>TIPOS</code> em <code>api.py</code> e as funções de classificação em <code>notas_consolidar.py</code>.</td></tr>
+<tr><td>Nova etapa</td><td>Criar o script com <code>main()</code>, incluí-lo em <code>SCRIPTS</code> (<code>app.py</code>) <b>e</b> no <code>--hidden-import</code> do workflow, e criar o método em <code>Api</code>.</td></tr>
+<tr><td>Tela do SIENGE mudou</td><td>Seletores no script da etapa. Quando o iframe do relatório não é encontrado, o log lista os endereços disponíveis.</td></tr></table>
+<h2>Diagnóstico</h2>
+<ul><li>Comece por "Detalhes" na tela: ali está toda a saída da etapa, inclusive o <i>traceback</i>.</li>
+<li>Repita a etapa no terminal, com os mesmos argumentos.</li>
+<li>Os JSON da pasta do lote mostram o que cada etapa entregou à seguinte.</li></ul>
+<h2>Limitações e dívidas técnicas</h2>
+<ul>
+<li><b>Sem testes unitários no repositório.</b> O workflow confere abertura, empacotamento e atualização, mas não as regras de associação. Elas trabalham com dicionários simples e são o melhor ponto para começar.</li>
+<li><b>Dependência da tela do SIENGE.</b> Uma mudança de layout pode interromper as etapas. O caminho <code>/sienge/8/</code>, em <code>sienge_anexar.py</code>, pode mudar com a versão do SIENGE.</li>
+<li><b>Dependências sem versão fixa.</b> Dois builds do mesmo código podem usar versões diferentes.</li>
+<li><b>Código repetido.</b> <code>sienge_relatorio.py</code>, mais antigo, tem lógica própria para baixar o relatório, embora exista <code>baixar_relatorio()</code> em <code>sienge_comum.py</code>.</li>
+<li><b>Contrato por texto.</b> <code>api.py</code> depende de frases impressas pelas etapas. Um arquivo JSON de resultado seria mais robusto.</li>
+<li><b>Licenças.</b> O repositório não tem arquivo de licença. PyMuPDF (AGPL) e PyQt6 (GPL) têm também licença comercial; avalie isso antes de distribuir uma versão de código fechado.</li>
+<li><b>Ainda não verificado no SIENGE real:</b> anexação de comprovantes pela interface nova, de comprovantes da Caixa e do PDF da folha. A instalação em um computador sem WebView2 também não foi testada.</li></ul></section>
+</body></html>

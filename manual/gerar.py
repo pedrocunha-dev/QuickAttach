@@ -81,42 +81,49 @@ def telas(browser, pasta: Path, versao: str) -> None:
     page.close()
 
 
+def imprimir(browser, origem: Path, saida: Path, titulo: str, rodape: str, trocas: dict) -> None:
+    """HTML -> PDF, com sumário ({{p-<id da seção>}}), marcadores e rodapé."""
+    html = origem.read_text(encoding='utf-8')
+    for de, para in trocas.items():
+        html = html.replace('{{%s}}' % de, para)
+    saida.parent.mkdir(exist_ok=True)
+    fonte = origem.with_name('_' + origem.name)   # ao lado do original, por causa do ícone
+    paginas = {}
+    try:
+        for _ in range(2):   # a 1ª passada descobre em que página cai cada seção
+            fonte.write_text(re.sub(r'\{\{p-(\w+)\}\}', lambda m: str(paginas.get(m[1], 0)), html),
+                             encoding='utf-8')
+            page = browser.new_page()
+            page.goto(fonte.as_uri(), wait_until='load')
+            titulos = page.evaluate("Object.fromEntries([...document.querySelectorAll('section[id]')]"
+                                    ".map(s => [s.id, s.querySelector('h1').textContent]))")
+            page.pdf(path=str(saida), prefer_css_page_size=True, print_background=True, outline=True, tagged=True)
+            page.close()
+            with fitz.open(saida) as doc:
+                paginas = {i: next(n + 1 for n, pg in enumerate(doc) if n > 1 and any(
+                    s['text'].strip() == t and s['size'] > 18
+                    for b in pg.get_text('dict')['blocks'] for l in b.get('lines', []) for s in l['spans']))
+                    for i, t in titulos.items()}
+    finally:
+        fonte.unlink(missing_ok=True)
+    with fitz.open(saida) as doc:
+        for n, pg in enumerate(doc):
+            if n:
+                pg.insert_text((48, 818), rodape, fontsize=8.5, color=(.34, .38, .47))
+                pg.insert_text((530, 818), str(n + 1), fontsize=8.5, color=(.34, .38, .47))
+        doc.set_metadata({'title': titulo, 'author': 'Pedro Cunha'})
+        doc.saveIncr()
+        print(f'{saida} ({len(doc)} páginas, {saida.stat().st_size / 1e6:.1f} MB) {paginas}')
+
+
 def main() -> None:
     versao = sys.argv[1] if len(sys.argv) > 1 else APP_VERSION
-    SAIDA.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
         browser = p.chromium.launch()
         telas(browser, Path(tmp), versao)
-        html = ((AQUI / 'manual.html').read_text(encoding='utf-8')
-                .replace('{{versao}}', versao).replace('{{img}}', Path(tmp).as_uri()))
-        fonte = AQUI / '_manual.html'   # ao lado do original, por causa do ícone
-        paginas = {}
-        try:
-            for _ in range(2):   # a 1ª passada descobre em que página cai cada seção
-                fonte.write_text(re.sub(r'\{\{p-(\w+)\}\}', lambda m: str(paginas.get(m[1], 0)), html),
-                                 encoding='utf-8')
-                page = browser.new_page()
-                page.goto(fonte.as_uri(), wait_until='load')
-                titulos = page.evaluate("Object.fromEntries([...document.querySelectorAll('section[id]')]"
-                                        ".map(s => [s.id, s.querySelector('h1').textContent]))")
-                page.pdf(path=str(SAIDA), prefer_css_page_size=True, print_background=True, outline=True, tagged=True)
-                page.close()
-                with fitz.open(SAIDA) as doc:
-                    paginas = {i: next(n + 1 for n, pg in enumerate(doc) if n > 1 and any(
-                        s['text'].strip() == t and s['size'] > 18
-                        for b in pg.get_text('dict')['blocks'] for l in b.get('lines', []) for s in l['spans']))
-                        for i, t in titulos.items()}
-        finally:
-            fonte.unlink(missing_ok=True)
+        imprimir(browser, AQUI / 'manual.html', SAIDA, 'Anexa Fácil: manual de uso', f'Anexa Fácil {versao}',
+                 {'versao': versao, 'img': Path(tmp).as_uri()})
         browser.close()
-    with fitz.open(SAIDA) as doc:
-        for n, pg in enumerate(doc):
-            if n:
-                pg.insert_text((48, 818), f'Anexa Fácil {versao}', fontsize=8.5, color=(.34, .38, .47))
-                pg.insert_text((530, 818), str(n + 1), fontsize=8.5, color=(.34, .38, .47))
-        doc.set_metadata({'title': 'Anexa Fácil: manual de uso', 'author': 'Pedro Cunha'})
-        doc.saveIncr()
-        print(f'{SAIDA} ({len(doc)} páginas, {SAIDA.stat().st_size / 1e6:.1f} MB) {paginas}')
 
 
 if __name__ == '__main__':
