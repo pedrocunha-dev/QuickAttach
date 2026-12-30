@@ -11,7 +11,7 @@ from pathlib import Path
 
 from config import APP_NOME, pasta_dados
 
-APP_VERSION = '1.4.0'
+APP_VERSION = '1.4.1'
 FROZEN      = getattr(sys, 'frozen', False)  # True no programa instalado (.exe)
 SCRIPTS_DIR = Path(getattr(sys, '_MEIPASS', Path(__file__).parent))
 

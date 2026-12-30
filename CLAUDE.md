@@ -75,7 +75,7 @@ Publishing creates a **public** GitHub Release — only do it when the user asks
    gh release view vX.Y.Z --json url,assets
    ```
    Optionally replace the generic notes with a changelog in Portuguese: `gh release edit vX.Y.Z --notes "..."`.
-5. Generate the client manual and add it to the release (after reviewing the pages; if a screen changed, update `manual/manual.html` and the fictitious data in `manual/exemplo.js`):
+5. Only if the way the program is used changed (client decision): generate the client manual and add it to the release (after reviewing the pages; if a screen changed, update `manual/manual.html` and the fictitious data in `manual/exemplo.js`):
    ```bash
    python3 manual/gerar.py && gh release upload vX.Y.Z dist/Manual-Anexa-Facil.pdf
    ```
@@ -86,7 +86,7 @@ Publishing creates a **public** GitHub Release — only do it when the user asks
    - Permanent link, always the newest release: `https://github.com/pedrocunha-dev/QuickAttach/releases/latest/download/AnexaFacil-Setup.exe` (the old link ending in `QuickAttach-Setup.exe` stops working once 1.4.0 is out)
 7. Remind the user: the installer is not code-signed, so Windows SmartScreen may warn ("More info" -> "Run anyway"). Installing over an older version keeps the client's data and credentials (`%USERPROFILE%\QuickAttach` is renamed to `AnexaFacil` on first start).
 
-Published: v1.1.0 (2026-12-26, SIENGE "Título" field fix + Windows app), v1.2.0 (2026-12-26, title combinations, federal retentions, review dialog, modality selection), v1.2.1 (2026-12-28, frozen page at the FIN menu, repeated título in the review dialog), v1.3.0 (2026-12-28, Folha de Pagamento, municipal retentions, upload retries and final summary, no more wrong first report), v1.4.0 (2026-12-29, renamed to Anexa Fácil, new interface, Notas e Recibos module, Caixa receipts, automatic type identification, client manual).
+Published: v1.1.0 (2026-12-26, SIENGE "Título" field fix + Windows app), v1.2.0 (2026-12-26, title combinations, federal retentions, review dialog, modality selection), v1.2.1 (2026-12-28, frozen page at the FIN menu, repeated título in the review dialog), v1.3.0 (2026-12-28, Folha de Pagamento, municipal retentions, upload retries and final summary, no more wrong first report), v1.4.0 (2026-12-29, renamed to Anexa Fácil, new interface, Notas e Recibos module, Caixa receipts, automatic type identification, client manual), v1.4.1 (2026-12-30, attach step failed on Windows when a credor name had "Í" or "Á"; no new manual).
 
 ## Running
 
