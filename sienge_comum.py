@@ -28,29 +28,32 @@ def read_credentials():
     return creds['login'], creds['senha']
 
 
+def _preencher_usuario(page, login):
+    """Passa pela página "Entrar com Sienge ID", quando ela aparece, e envia o e-mail."""
+    campo = page.locator('input[name="email"]:visible, input[type="email"]:visible, '
+                         'input[name="username"]:visible').first
+    entrar = page.locator('#btnEntrarComSiengeID:visible, '
+                          'button:has-text("Entrar com Sienge ID"):visible').first
+    campo.or_(entrar).first.wait_for(timeout=30000)
+    if not campo.is_visible():
+        entrar.click()
+        campo.wait_for(timeout=30000)
+    for _ in range(5):   # a página pode limpar o campo enquanto termina de carregar
+        campo.fill(login)
+        page.wait_for_timeout(300)
+        if campo.input_value() == login:
+            break
+    page.locator('button[type="submit"]:visible').first.click()
+
+
 def login_sienge(page, login, senha):
     print('[1] Abrindo SIENGE...')
     page.goto(SIENGE_URL, timeout=30000)
     try:
-        page.wait_for_selector('input[name="username"], #username', timeout=15000)
-    except Exception:
-        time.sleep(5)
-
-    for sel in ['input[name="username"]', '#username']:
-        try:
-            if page.query_selector(sel):
-                page.fill(sel, login)
-                break
-        except Exception:
-            pass
-
-    for sel in ['button[type="submit"]', 'button:has-text("Entrar")']:
-        try:
-            if page.query_selector(sel):
-                page.click(sel)
-                break
-        except Exception:
-            pass
+        _preencher_usuario(page, login)
+    except Exception as e:
+        print(f'  AVISO: usuário não preenchido automaticamente ({type(e).__name__})')
+        print('  ATENÇÃO: digite o e-mail do SIENGE no navegador e clique em Continuar.')
 
     # A etapa da senha pode demorar: sem esperar por ela, o login parava sem aviso
     try:

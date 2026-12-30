@@ -193,10 +193,11 @@ Downloads the attachments of the títulos in the SIENGE **Contas a Pagar** repor
 
 **Script:** `split_comprovantes.py` | **PDF library:** PyMuPDF (text extraction + page splitting)
 
-File naming convention: `COMPROVANTE-{DDMMAAAA}-{VALOR}-{NOME_FANTASIA}.pdf`
+File naming convention: `COMPROVANTE-{BANCO}-{DDMMAAAA}-{VALOR}-{NOME_FANTASIA}.pdf`
+- Bank: `CEF` or `SANT` (`BANCOS`). The folha has no bank code (always Santander). Files in the old pattern, without the bank (up to v1.4.1), are ignored by the matching (client decision)
 - Value: `1608,85` — no `R$`, no thousands separator, comma as decimal
 - Name: uppercase, spaces → underscores, accents removed
-- Duplicates: `_1DE2`, `_2DE2` suffix when multiple pages share (valor, nome)
+- Duplicates: `_1DE2`, `_2DE2` suffix when multiple pages share (banco, valor, nome)
 
 Parsing by type:
 - **PIX**: value after `Valor\nR$ `; name between `Para\n` and `\nChave\n`
@@ -231,6 +232,8 @@ Primary match key: `liquido` value. Disambiguation when multiple SIENGE entries 
 - **Positional** — when `_XDE Y` suffix count equals SIENGE entry count, paired in report order
 - **Name similarity** — Jaccard token-overlap score between sanitized comprovante name and `credor`
 - **Attach to all** — when best and second-best name scores are tied
+
+**Same payment data, different banks** (client rule): comprovantes that differ only in the bank (`_so_muda_o_banco`, in `extrair_lancamentos.py` and `api.py`) must **both** be attached. With enough títulos each one gets its own, in report order; otherwise the same título receives both. They never dispute a title in combinations or in the review dialog.
 
 **Combinations** (`match_combinations`): after the exact pass, each unmatched comprovante is tested against sums of 2+ unmatched lançamentos (DFS over cents, `MAX_SOLUCOES` / `MAX_PASSOS_BUSCA` caps). Candidates must share a significant name token with the comprovante (`STOPWORDS` removed) — except federal retentions (`FAVORECIDOS_FEDERAIS`: Ministério da Fazenda / Previdência, Receita Federal), where any credor is allowed, and municipal ones (`FAVORECIDOS_MUNICIPAIS`: SEFIN/SEMUT, Secretaria Municipal de Finanças/Tributação, Município/Prefeitura de Natal), where only títulos of the credor "Prefeitura Municipal do Natal" are candidates. Auto-associated only when there is exactly one combination, all títulos share the same `cd_cred`, it is neither federal nor municipal and no título is disputed by another comprovante. Everything else goes to `sugestoes` in the JSON and is confirmed by the user in the app's review dialog (`aplicar_escolhas` in api.py), which moves the chosen ones into `pairs`. A comprovante covering several títulos is attached to **all** of them (client decision). With random values and no credor filter, coincidental exact sums are common — keep federal cases confirmation-only.
 
@@ -280,6 +283,8 @@ JSON output:
 
 ## Melhorias pendentes
 
+**In `master`, not released yet (after v1.4.1):** bank code in the file name, both banks attached, automatic e-mail at login. The e-mail step was tested on the real login page with submission blocked; the full login and the upload were not.
+
 **Released in v1.4.0:** new name and data folder, new interface, Notas e Recibos module, Caixa receipts, automatic type identification with a single file list, results restricted to the current upload, saved approvals, and the credor check in the exact-value pass. One real sample of each Caixa layout (PIX, boleto, DARF) parsed and matched to the right título on the real SIENGE (read-only); upload of Caixa receipts not tested.
 
 **Verified for 1.4.0:** report emission, download and merge of a whole week on the real SIENGE (read-only), each step run separately; Windows build, window and upgrade over v1.3.0 in the workflow. The notas routine was also run from the real window (Linux) in one go, with a fresh login. **Not verified:** the installer on a PC without WebView2; upload of receipts from the new interface.
@@ -326,6 +331,8 @@ For each pair in `LANCAMENTOS_MATCHED_{DATA_LOTE}.json`:
 | Overlay de busca | URL contendo `spjGenericSearch.do` | resultados de lupas IS_request |
 
 ### Login e detecção pós-MFA
+
+`/sienge/` first shows a page with only the button "Entrar com Sienge ID" (`#btnEntrarComSiengeID`); it leads to `login.sienge.com.br`, where the field is `input[name="email"]` (it used to be `username`). `_preencher_usuario()` handles both pages. Up to v1.4.1 the button was clicked after the fill step, so the client had to type the e-mail.
 
 After credentials are submitted, SIENGE may require MFA. The redirect back to the application **stays in the same Playwright page** (it does NOT open a new tab or context). The correct detection pattern:
 

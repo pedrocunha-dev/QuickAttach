@@ -32,7 +32,21 @@ def _fmt_valor(v: float) -> str:
 
 
 def _nome_comprovante(filename: str) -> str:
-    return filename.removesuffix('.pdf').split('-', 3)[-1].replace('_', ' ')
+    """'COMPROVANTE-CEF-15122026-380,00-FORNECEDOR.pdf' -> 'FORNECEDOR (CEF)'"""
+    m = re.fullmatch(r'COMPROVANTE-(?:(CEF|SANT)-)?\d{8}-(.*?)(?:\.pdf)?', filename)
+    if not m:
+        return filename
+    nome = m.group(2).split('-', 1)[-1].replace('_', ' ')
+    return f'{nome} ({m.group(1)})' if m.group(1) else nome
+
+
+def _so_muda_o_banco(a: str, b: str) -> bool:
+    """Mesmo valor e nome, um da Caixa e outro do Santander: podem ir para o mesmo título."""
+    def partes(f):
+        m = re.fullmatch(r'COMPROVANTE-(CEF|SANT)-(.+?)(?:_\d+DE\d+)?\.pdf', f)
+        return m.groups() if m else ('', f)
+    (banco_a, resto_a), (banco_b, resto_b) = partes(a), partes(b)
+    return banco_a != banco_b and resto_a == resto_b
 
 
 def _br(iso: str) -> str:
@@ -120,7 +134,7 @@ def aplicar_escolhas(json_path: Path, escolhas: list) -> dict:
             dono = usados.get(l['lancamento'])
             if dono == s['comprovante']:
                 continue  # duas parcelas do mesmo título: um anexo basta
-            if dono:
+            if dono and not _so_muda_o_banco(dono, s['comprovante']):
                 return {'erro': f"O título {l['lancamento']} foi escolhido para dois comprovantes: "
                                 f'{_nome_comprovante(dono)} e {_nome_comprovante(s["comprovante"])}.'}
             usados[l['lancamento']] = s['comprovante']

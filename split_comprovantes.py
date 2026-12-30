@@ -234,17 +234,21 @@ def ler_pagina(text, modalidade):
     return dados
 
 
+# Código do banco no nome do arquivo. A folha de pagamento não leva: é sempre do Santander
+BANCOS = {'CAIXA': 'CEF', 'SANTANDER': 'SANT'}
+
+
 def _nomear(paginas, output_dir, data_lote, detalhes):
     """Define dados['filename'] de cada página, sem sobrescrever outro pagamento do lote.
 
-    Páginas com o mesmo (valor, nome) recebem _XDEY. Um pagamento já separado em
-    execução anterior mantém o nome; um novo com o mesmo (valor, nome) continua a numeração.
+    Páginas com o mesmo (banco, valor, nome) recebem _XDEY. Um pagamento já separado em
+    execução anterior mantém o nome; um novo com os mesmos dados continua a numeração.
     """
     grupos = {}
     for d in paginas:
-        grupos.setdefault((d['valor'], d['nome']), []).append(d)
-    for (valor, nome), grupo in grupos.items():
-        base = f'COMPROVANTE-{data_lote}-{valor}-{nome}'
+        grupos.setdefault((BANCOS[d['banco']], d['valor'], d['nome']), []).append(d)
+    for (banco, valor, nome), grupo in grupos.items():
+        base = f'COMPROVANTE-{banco}-{data_lote}-{valor}-{nome}'
         padrao = re.compile(re.escape(base) + r'(_\d+DE\d+)?\.pdf')
         antigos = {det['id']: f for f, det in detalhes.items()
                    if det.get('id') and padrao.fullmatch(f)

@@ -160,10 +160,10 @@ def parse_comprovantes(directory):
                 'modalidade': 'FOLHA', 'valores_pdf': _valores_no_pdf(f) if valor is None else set(),
             })
             continue
-        m = re.match(r'COMPROVANTE-(\d{8})-([\d,]+)-(.+)\.pdf', f.name)
+        m = re.match(r'COMPROVANTE-(CEF|SANT)-(\d{8})-([\d,]+)-(.+)\.pdf', f.name)
         if not m:
-            continue
-        data, valor_str, nome_raw = m.group(1), m.group(2), m.group(3)
+            continue   # inclui o padrão antigo, sem o banco (até a versão 1.4.1)
+        banco, data, valor_str, nome_raw = m.groups()
         suffix = re.search(r'_(\d+)DE(\d+)$', nome_raw)
         if suffix:
             idx   = int(suffix.group(1))
@@ -173,6 +173,7 @@ def parse_comprovantes(directory):
             idx, total, nome_base = 1, 1, nome_raw
         comprovantes.append({
             'filename':  f.name,
+            'banco':     banco,
             'data':      data,
             'valor':     float(valor_str.replace(',', '.')),
             'nome':      nome_raw,
@@ -240,6 +241,12 @@ def _name_score(nome_comp, credor_sienge):
     return len(a & b) / len(a | b)
 
 
+def _so_muda_o_banco(a, b):
+    """Mesmo valor e nome, um da Caixa e outro do Santander: os dois devem ser anexados."""
+    return (a.get('banco') != b.get('banco')
+            and (a['valor'], a['nome_base']) == (b['valor'], b['nome_base']))
+
+
 def match(lancamentos, comprovantes):
     """Match comprovantes -> lançamentos by valor líquido, with positional
     matching when multiple files share the same (valor, nome_base).
@@ -250,6 +257,9 @@ def match(lancamentos, comprovantes):
 
     Só considera títulos cujo credor combina com o nome do comprovante; valor
     igual com nome diferente fica sem match e é tratado por sugerir_por_valor().
+
+    Comprovantes que só diferem no banco nunca disputam título: se faltar título para todos,
+    cada banco é associado separadamente e o mesmo título recebe os dois.
     """
     # SIENGE lançamentos indexed by valor, preserving report order
     by_valor = {}
@@ -262,12 +272,21 @@ def match(lancamentos, comprovantes):
         key = (c['valor'], c['nome_base'])
         groups.setdefault(key, []).append(c)
     for key in groups:
-        groups[key].sort(key=lambda c: c['idx'])
+        groups[key].sort(key=lambda c: (c['banco'], c['idx']))
 
     matched    = {}   # filename -> [lançamento dict]
     unmatched_c = []
 
+    filas = []
     for (valor, nome_base), group in groups.items():
+        n_titulos = sum(_mesmo_favorecido(nome_base, l['credor']) for l in by_valor.get(valor, []))
+        if 0 < n_titulos < len(group):
+            for banco in dict.fromkeys(c['banco'] for c in group):
+                filas.append((valor, nome_base, [c for c in group if c['banco'] == banco]))
+        else:
+            filas.append((valor, nome_base, group))
+
+    for valor, nome_base, group in filas:
         candidates = [l for l in by_valor.get(valor, [])
                       if _mesmo_favorecido(nome_base, l['credor'])]
         n_comp = len(group)
@@ -509,8 +528,8 @@ def match_combinations(unmatched_c, unmatched_l):
     auto, sugestoes = {}, []
     for fname, (c, combos, federal, complete) in found.items():
         others = set()
-        for other, (_, other_combos, _, _) in found.items():
-            if other != fname:
+        for other, (oc_comp, other_combos, _, _) in found.items():
+            if other != fname and not _so_muda_o_banco(c, oc_comp):
                 for oc in other_combos:
                     others |= rows(oc)
         combo = combos[0]
@@ -738,6 +757,17 @@ def main():
     used_rows = {l['_row'] for combo in auto.values() for l in combo}
     unmatched_l = [l for l in unmatched_l if l['_row'] not in used_rows]
     sugestoes, unmatched_c = sugerir_por_valor(unmatched_c, sugestoes, unmatched_l)
+
+    # O outro banco já foi confirmado em um envio anterior, e o título saiu da disputa
+    ainda = []
+    for c in unmatched_c:
+        irmao = next((f for f in confirmados if _so_muda_o_banco(c, by_name[f])), None)
+        if irmao:
+            sugestoes.append({'comprovante': c, 'opcoes': [confirmados[irmao]],
+                              'motivo': 'mesmo valor e nome de um comprovante de outro banco já confirmado'})
+        else:
+            ainda.append(c)
+    unmatched_c = ainda
 
     if fora:
         print(f"    {len(fora)} comprovante(s) com data diferente da do lote: só com confirmação")

@@ -184,9 +184,10 @@ svg { width: 100%; display: block; margin: 2mm 0 4mm; break-inside: avoid; } svg
 <h2>Identificação das páginas</h2>
 <p><code>identificar_pagina()</code> decide o tipo pelo conteúdo de cada página, então um PDF pode misturar bancos e tipos. São reconhecidos PIX e boleto do Santander; PIX, boleto, DARF e arrecadação da Caixa; e o extrato da folha de pagamento. Uma página desconhecida é ignorada com aviso, nunca interpretada por aproximação.</p>
 <h2>Nomes dos arquivos</h2>
-<pre>COMPROVANTE-{DDMMAAAA}-{VALOR}-{NOME}.pdf
-COMPROVANTE-05012027-1608,85-CASA_DO_CONSTRUTOR.pdf
-COMPROVANTE-05012027-250,00-JOSE_DA_SILVA_1DE2.pdf      (mesmo valor e nome)</pre>
+<pre>COMPROVANTE-{BANCO}-{DDMMAAAA}-{VALOR}-{NOME}.pdf         (BANCO: CEF ou SANT)
+COMPROVANTE-CEF-05012027-1608,85-CASA_DO_CONSTRUTOR.pdf
+COMPROVANTE-SANT-05012027-250,00-JOSE_DA_SILVA_1DE2.pdf   (mesmo banco, valor e nome)
+COMPROVANTE-05012027-45000,00-FOLHA_DE_PAGAMENTO.pdf      (folha: sem banco)</pre>
 <p>O nome é também a fonte de dados da etapa 3, que lê dele o valor e o favorecido. Cada pagamento tem ainda um <code>id</code> (hash do código da operação ou do texto da página), que evita duplicar um comprovante reenviado.</p>
 <h2>Folha de pagamento</h2>
 <p>O PDF da folha não é dividido, pois um único título cobre todos os funcionários. Como ele costuma vir sem texto legível, o valor total é procurado no nome do arquivo e no texto e, se não aparecer, perguntado ao usuário.</p>
@@ -212,7 +213,8 @@ COMPROVANTE-05012027-250,00-JOSE_DA_SILVA_1DE2.pdf      (mesmo valor e nome)</pr
 <p><code>_mesmo_favorecido()</code> compara os nomes sem acentos e sem palavras genéricas (LTDA, COMÉRCIO, SERVIÇOS…). Basta uma palavra significativa em comum ou as mesmas iniciais. Há exceções para órgãos públicos: retenções federais podem estar em título de qualquer credor, pagamentos à prefeitura correspondem ao credor municipal e pagamentos à Caixa, ao FGTS.</p>
 <h2>Vários títulos com o mesmo valor</h2>
 <ul><li>Mesma quantidade de comprovantes e títulos: pareados na ordem do relatório.</li>
-<li>Um comprovante e vários títulos: vence o nome mais parecido (índice de Jaccard sobre as palavras). Se houver empate, é anexado a todos.</li></ul>
+<li>Um comprovante e vários títulos: vence o nome mais parecido (índice de Jaccard sobre as palavras). Se houver empate, é anexado a todos.</li>
+<li>Comprovantes que só diferem no banco: os dois são sempre anexados, ao mesmo título se só houver um.</li></ul>
 <h2>Busca de combinações</h2>
 <p><code>_find_combinations()</code> procura subconjuntos de títulos cuja soma seja exatamente o valor pago. É uma busca em profundidade com poda: os valores são ordenados do maior para o menor, e um ramo é abandonado quando nem a soma de tudo o que resta alcança o alvo. O custo é exponencial no pior caso, daí os limites <code>MAX_SOLUCOES</code> (10) e <code>MAX_PASSOS_BUSCA</code> (5 milhões).</p>
 <p>A combinação só é aceita sem perguntar se todas estas condições valerem: é a única encontrada, a busca foi completa, os títulos são do mesmo credor, não é retenção federal nem municipal e nenhum título é disputado por outro comprovante.</p>
@@ -259,7 +261,7 @@ COMPROVANTE-05012027-250,00-JOSE_DA_SILVA_1DE2.pdf      (mesmo valor e nome)</pr
 <h2>Navegador</h2>
 <p><code>launch_browser()</code> tenta o Chromium do Playwright e depois o Edge e o Chrome instalados. No Windows, normalmente é o Edge, pois o instalador não leva o Chromium. A janela fica visível para que a pessoa possa informar o código de verificação. <code>new_context()</code> bloqueia o chat e os avisos de terceiros do SIENGE, suspeitos de travar a página após o login.</p>
 <h2>Login</h2>
-<p><code>login_sienge()</code> preenche usuário e senha e espera até 10 minutos pela volta ao SIENGE, tempo para o código enviado por e-mail. O SIENGE aceita uma sessão por usuário. Se já houver outra, o programa apenas avisa: quem decide desconectar é a pessoa, pois um colega pode estar usando o acesso.</p>
+<p><code>login_sienge()</code> passa pela página "Entrar com Sienge ID", preenche e-mail e senha e espera até 10 minutos pela volta ao SIENGE, tempo para o código enviado por e-mail. O SIENGE aceita uma sessão por usuário. Se já houver outra, o programa apenas avisa: quem decide desconectar é a pessoa, pois um colega pode estar usando o acesso.</p>
 <h2>Armadilhas conhecidas</h2>
 <table><thead><tr><th>Situação</th><th>Solução no código</th></tr></thead>
 <tr><td>Campos com máscara recusam <code>fill()</code></td><td>O valor é definido pelo <i>setter</i> nativo em JavaScript, seguido dos eventos <code>input</code>, <code>change</code> e <code>blur</code>.</td></tr>

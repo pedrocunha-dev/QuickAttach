@@ -98,7 +98,7 @@ All files are stored under `~/AnexaFacil/`:
 │
 ├── COMPROVANTES_SEPARADOS/
 │   └── COMPROVANTES_SEP_{AAAAMMDD}/      # one PDF per receipt
-│       └── COMPROVANTE-{DDMMAAAA}-{VALOR}-{NOME}.pdf
+│       └── COMPROVANTE-{CEF|SANT}-{DDMMAAAA}-{VALOR}-{NOME}.pdf
 │
 ├── RELATORIO_CONTAS_PAGAS/
 │   └── RELATORIO_CONTAS_{AAAAMMDD}/      # SIENGE report + matching results
